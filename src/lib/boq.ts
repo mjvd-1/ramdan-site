@@ -1,7 +1,17 @@
 // BOQ engine: work items, their material recipes, and every calculation.
 // Material prices come from the Material database (table "materials", matched by code).
 
-export type Material = { id?: string; code: string; name: string; unit: string; price: number; category?: string | null };
+/** One supplier's price for a material. */
+export type Offer = { id: string; supplier_id: string; supplier: string; price: number };
+export type Material = {
+  id?: string; code: string; name: string; unit: string; price: number; category?: string | null;
+  /** main price and its supplier, from the Material database row */
+  basePrice?: number; baseSupplier?: string;
+  /** other suppliers' prices */
+  offers?: Offer[];
+  /** supplier whose price this estimate uses ("" = main price) */
+  supplierName?: string;
+};
 export type PriceBook = Record<string, Material>;
 
 export const CATS: [string, string][] = [
@@ -102,6 +112,8 @@ export type LoadRow = { name: string; va: number; qty: number };
 export type ProjectData = {
   qty: Record<string, Partial<Record<FieldKey, string>>>;
   rates: Record<string, { lab?: number; eq?: number }>;
+  /** material code → chosen offer id; missing or "" means the main price */
+  supplierPick: Record<string, string>;
   crew: CrewRow[];
   loads: LoadRow[];
   lightVA: number;
@@ -113,6 +125,7 @@ export function newProjectData(): ProjectData {
   return {
     qty: {},
     rates: {},
+    supplierPick: {},
     crew: [
       { role: "Foreman", count: 1, rate: 1200 },
       { role: "Skilled worker (mason, carpenter)", count: 3, rate: 850 },
@@ -160,6 +173,26 @@ export function qtyOf(item: WorkItem, d: ProjectData): number {
 }
 
 export const priceOf = (code: string, book: PriceBook) => book[code]?.price ?? 0;
+
+/** The price book this estimate uses: each material at its picked supplier's price (or the main price). */
+export function applyPicks(book: PriceBook, d: ProjectData): PriceBook {
+  const out: PriceBook = {};
+  for (const [code, m] of Object.entries(book)) {
+    const base = m.basePrice ?? m.price;
+    const offer = m.offers?.find((o) => o.id === d.supplierPick[code]);
+    out[code] = offer
+      ? { ...m, basePrice: base, price: offer.price, supplierName: offer.supplier }
+      : { ...m, basePrice: base, price: base, supplierName: m.baseSupplier ?? "" };
+  }
+  return out;
+}
+
+/** The cheapest choice for a material: an offer id, or "" when the main price is lowest. */
+export function cheapestPick(m: Material): string {
+  const base = m.basePrice ?? m.price;
+  const best = (m.offers ?? []).reduce<Offer | null>((b, o) => (o.price < (b?.price ?? base) ? o : b), null);
+  return best ? best.id : "";
+}
 export const labRate = (item: WorkItem, d: ProjectData) => d.rates[item.id]?.lab ?? item.lab;
 export const eqRate = (item: WorkItem, d: ProjectData) => d.rates[item.id]?.eq ?? item.eq;
 export const unitMat = (item: WorkItem, book: PriceBook) =>

@@ -62,14 +62,14 @@ export async function exportEstimateXlsx(meta: Meta, d: ProjectData, book: Price
 
   const b = bom(d);
   let matTotal = 0;
-  sheet("Materials", "Bill of materials", ["Material", "Qty", "Unit", "Unit price", "Amount"], [
+  sheet("Materials", "Bill of materials", ["Material", "Qty", "Unit", "Supplier", "Unit price", "Amount"], [
     ...Object.keys(b).map((code): Cell[] => {
       const m = book[code]; const unit = m?.unit ?? ""; const qq = roundUp(b[code], unit); const p = m?.price ?? 0;
       matTotal += qq * p;
-      return [m?.name ?? `${code} (missing from Material database)`, qq, unit, p, r2(qq * p)];
+      return [m?.name ?? `${code} (missing from Material database)`, qq, unit, m?.supplierName || "Main price", p, r2(qq * p)];
     }),
-    [], ["Total materials (rounded quantities)", null, null, null, r2(matTotal)],
-  ], [40, 10, 8, 12, 16], [4, 5]);
+    [], ["Total materials (rounded quantities)", null, null, null, null, r2(matTotal)],
+  ], [40, 10, 8, 26, 12, 16], [5, 6]);
 
   const meas: Cell[][] = [];
   for (const it of ITEMS) {

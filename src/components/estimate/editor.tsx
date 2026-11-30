@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { ArrowLeft, FileSpreadsheet, Redo2, Search, Undo2 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { errorText, money } from "@/lib/format";
-import { CATNAME, ITEMS, REQUIRED_CODES, normalize, summarize, type PriceBook, type ProjectData } from "@/lib/boq";
+import { CATNAME, ITEMS, REQUIRED_CODES, applyPicks, normalize, summarize, type PriceBook, type ProjectData } from "@/lib/boq";
 import { STATUSES } from "@/lib/projects";
 import { exportEstimateXlsx } from "@/lib/excel";
 import { Loading, Page, useConfirm } from "@/components/ui";
@@ -51,11 +51,11 @@ export default function Editor({ id }: { id: string }) {
       const [p, o, m] = await Promise.all([
         sb.from("projects").select("name,owner_id,location,status,data").eq("id", id).maybeSingle(),
         sb.from("owners").select("id,name").order("name"),
-        sb.from("materials").select("id,code,name,unit,price,category"),
+        loadMaterials(sb),
       ]);
       if (p.error || !p.data) { setMissing(true); if (p.error) toast.error(errorText(p.error)); return; }
       setOwners((o.data ?? []) as Owner[]);
-      setBook(Object.fromEntries((m.data ?? []).map((x) => [x.code, { ...x, price: Number(x.price) }])) as PriceBook);
+      setBook(m);
       setMeta({ name: p.data.name, owner_id: p.data.owner_id, location: p.data.location ?? "", status: p.data.status });
       const loaded = normalize(p.data.data);
       dataRef.current = loaded;
@@ -63,7 +63,9 @@ export default function Editor({ id }: { id: string }) {
     })();
   }, [id]);
 
-  const summary = useMemo(() => (data ? summarize(data, book) : null), [data, book]);
+  // The price book this estimate uses: each material at its picked supplier's price.
+  const used = useMemo(() => (data ? applyPicks(book, data) : book), [data, book]);
+  const summary = useMemo(() => (data ? summarize(data, used) : null), [data, used]);
 
   // Autosave 800 ms after the last change
   useEffect(() => {
@@ -141,11 +143,11 @@ export default function Editor({ id }: { id: string }) {
   const ownerName = owners.find((o) => o.id === meta.owner_id)?.name ?? "";
 
   async function exportXlsx() {
-    try { await exportEstimateXlsx({ name: meta!.name, owner: ownerName, location: meta!.location }, data!, book); toast.success("Excel file downloaded"); }
+    try { await exportEstimateXlsx({ name: meta!.name, owner: ownerName, location: meta!.location }, data!, used); toast.success("Excel file downloaded"); }
     catch (e) { toast.error("Could not make the Excel file: " + errorText(e)); }
   }
 
-  const props = { data, book, update, summary, meta: { ...meta, ownerName }, confirm, setTab };
+  const props = { data, book: used, update, summary, meta: { ...meta, ownerName }, confirm, setTab };
 
   return (
     <div>
@@ -230,4 +232,26 @@ export default function Editor({ id }: { id: string }) {
       </Page>
     </div>
   );
+}
+
+type MatRow = {
+  id: string; code: string; name: string; unit: string; price: number | string; category: string | null;
+  main?: { name: string } | null;
+  material_prices?: { id: string; price: number | string; supplier_id: string; suppliers: { name: string } | null }[];
+};
+
+/** Materials with their main supplier and other suppliers' prices (falls back to plain rows before the supplier-prices update). */
+async function loadMaterials(sb: ReturnType<typeof supabase>): Promise<PriceBook> {
+  let res = await sb.from("materials")
+    .select("id,code,name,unit,price,category, main:suppliers!materials_supplier_id_fkey(name), material_prices(id,price,supplier_id,suppliers(name))");
+  if (res.error) res = await sb.from("materials").select("id,code,name,unit,price,category");
+  if (res.error) { toast.error(errorText(res.error)); return {}; }
+  const rows = (res.data ?? []) as unknown as MatRow[];
+  return Object.fromEntries(rows.map((x) => [x.code, {
+    id: x.id, code: x.code, name: x.name, unit: x.unit, category: x.category,
+    price: Number(x.price), basePrice: Number(x.price), baseSupplier: x.main?.name ?? "",
+    offers: (x.material_prices ?? [])
+      .map((o) => ({ id: o.id, supplier_id: o.supplier_id, supplier: o.suppliers?.name ?? "Supplier", price: Number(o.price) }))
+      .sort((a, b) => a.price - b.price),
+  }]));
 }

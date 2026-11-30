@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { Plus, Printer, RotateCcw, X } from "lucide-react";
 import {
-  CATS, FIELDS, ITEMS, ITEM, bom, boqRows, crewDaily, elecLoad, eqRate, labRate, line, num, roundUp, unitMat,
+  CATS, FIELDS, ITEMS, ITEM, bom, cheapestPick, boqRows, crewDaily, elecLoad, eqRate, labRate, line, num, roundUp, unitMat,
   type FieldKey, type PriceBook, type ProjectData, type Summary,
 } from "@/lib/boq";
 import { fx, longDate, money } from "@/lib/format";
@@ -150,33 +150,65 @@ export function BoqTab({ data, book, summary, setTab }: Props) {
 }
 
 /* ---------- Materials ---------- */
-export function MaterialsTab({ data, book, setTab }: Props) {
+export function MaterialsTab({ data, book, update, setTab }: Props) {
   const b = bom(data);
   const codes = Object.keys(b);
   if (!codes.length) return <NoQuantities setTab={setTab} />;
-  let total = 0;
+
+  const rows = codes.map((code) => {
+    const m = book[code];
+    const unit = m?.unit ?? "";
+    const q = roundUp(b[code], unit);
+    return { code, m, unit, q, amt: q * (m?.price ?? 0) };
+  });
+  const total = rows.reduce((t, r) => t + r.amt, 0);
+  const withChoices = rows.filter((r) => r.m?.offers?.length);
+  const pick = (code: string, offerId: string) =>
+    update((d) => ({ ...d, supplierPick: { ...d.supplierPick, [code]: offerId } }));
+  const pickAll = (choose: (m: NonNullable<(typeof rows)[number]["m"]>) => string) =>
+    update((d) => ({ ...d, supplierPick: { ...d.supplierPick, ...Object.fromEntries(withChoices.map((r) => [r.code, choose(r.m!)])) } }));
+
   return (
     <div className="card overflow-x-auto p-4">
-      <p className="mb-3 text-sm text-muted">What to buy, rounded up to whole units. Prices come from the <Link href="/materials" className="font-semibold text-accent underline">Material database</Link>.</p>
-      <table className="w-full min-w-[620px] text-sm">
-        <thead><tr><th className="th">Material</th><th className="th text-right">Quantity</th><th className="th">Unit</th><th className="th text-right">Unit price</th><th className="th text-right">Amount</th></tr></thead>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <p className="max-w-[65ch] text-sm text-muted">
+          What to buy, rounded up to whole units. Choose a supplier for each material; prices and suppliers are kept in the{" "}
+          <Link href="/materials" className="font-semibold text-accent underline">Material database</Link>.
+        </p>
+        {withChoices.length > 0 && (
+          <div className="flex gap-2">
+            <button className="btn" onClick={() => pickAll(cheapestPick)}>Use cheapest for all</button>
+            <button className="btn btn-quiet" onClick={() => pickAll(() => "")}>Use main prices</button>
+          </div>
+        )}
+      </div>
+      <table className="w-full min-w-[820px] text-sm">
+        <thead><tr><th className="th">Material</th><th className="th text-right">Quantity</th><th className="th">Unit</th><th className="th">Supplier</th><th className="th text-right">Unit price</th><th className="th text-right">Amount</th></tr></thead>
         <tbody>
-          {codes.map((code) => {
-            const m = book[code];
-            const unit = m?.unit ?? "";
-            const q = roundUp(b[code], unit);
-            const amt = q * (m?.price ?? 0);
-            total += amt;
+          {rows.map(({ code, m, unit, q, amt }) => {
+            const offers = m?.offers ?? [];
+            const chosen = offers.some((o) => o.id === data.supplierPick[code]) ? data.supplierPick[code] : "";
+            const best = m ? cheapestPick(m) : "";
             return (
               <tr key={code}>
                 <td className="td">{m?.name ?? <span className="text-warn">{code} (missing from Material database)</span>}</td>
                 <td className="td num">{fx(q)}</td><td className="td">{unit}</td>
+                <td className="td">
+                  {!m ? null : offers.length === 0 ? (
+                    <span className="text-muted">{m.baseSupplier || "Main price"}</span>
+                  ) : (
+                    <select className="input min-w-[200px] py-1" aria-label={`Supplier for ${m.name}`} value={chosen} onChange={(e) => pick(code, e.target.value)}>
+                      <option value="">{`Main price${m.baseSupplier ? ` · ${m.baseSupplier}` : ""} · ${money(m.basePrice)}${best === "" ? " (cheapest)" : ""}`}</option>
+                      {offers.map((o) => <option key={o.id} value={o.id}>{`${o.supplier} · ${money(o.price)}${best === o.id ? " (cheapest)" : ""}`}</option>)}
+                    </select>
+                  )}
+                </td>
                 <td className="td num">{money(m?.price)}</td><td className="td num">{money(amt)}</td>
               </tr>
             );
           })}
         </tbody>
-        <tfoot><tr className="font-extrabold"><td className="border-t-2 border-rule px-2 py-2" colSpan={4}>Total materials (rounded quantities)</td><td className="num border-t-2 border-rule px-2 py-2">{money(total)}</td></tr></tfoot>
+        <tfoot><tr className="font-extrabold"><td className="border-t-2 border-rule px-2 py-2" colSpan={5}>Total materials (rounded quantities)</td><td className="num border-t-2 border-rule px-2 py-2">{money(total)}</td></tr></tfoot>
       </table>
     </div>
   );

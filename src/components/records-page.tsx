@@ -24,10 +24,11 @@ export type Field = {
   aliases?: string[];
 };
 
-type Row = Record<string, unknown> & { id: string };
+export type Row = Record<string, unknown> & { id: string };
 
 export default function RecordsPage({
   table, title, lead, noun, fields, orderBy = "name", uniqueKey, makeKey, extraFilter, centerColumns = false,
+  select = "*", fallbackSelect, extraColumns = [], rowActions,
 }: {
   table: string;
   title: string;
@@ -41,6 +42,14 @@ export default function RecordsPage({
   extraFilter?: React.ReactNode;
   /** center every column except the first (name) one */
   centerColumns?: boolean;
+  /** columns to load, e.g. with related rows ("*, material_prices(*)") */
+  select?: string;
+  /** used if `select` fails (e.g. a newer table is not created yet) */
+  fallbackSelect?: string;
+  /** read-only columns drawn after the field columns */
+  extraColumns?: { label: string; render: (r: Row) => React.ReactNode }[];
+  /** extra buttons at the start of each row's action buttons */
+  rowActions?: (r: Row, reload: () => void) => React.ReactNode;
 }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [query, setQuery] = useState("");
@@ -50,10 +59,11 @@ export default function RecordsPage({
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase().from(table).select("*").order(orderBy);
+    let { data, error } = await supabase().from(table).select(select).order(orderBy);
+    if (error && fallbackSelect) ({ data, error } = await supabase().from(table).select(fallbackSelect).order(orderBy));
     if (error) { toast.error(errorText(error)); setRows([]); return; }
-    setRows(data as Row[]);
-  }, [table, orderBy]);
+    setRows(data as unknown as Row[]);
+  }, [table, orderBy, select, fallbackSelect]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -169,14 +179,16 @@ export default function RecordsPage({
       ) : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr>{tableFields.map((f, i) => <th key={f.key} className={`th ${align(f, i)}`}>{f.label}</th>)}<th className="th" /></tr></thead>
+            <thead><tr>{tableFields.map((f, i) => <th key={f.key} className={`th ${align(f, i)}`}>{f.label}</th>)}{extraColumns.map((c) => <th key={c.label} className={`th ${centerColumns ? "text-center" : ""}`}>{c.label}</th>)}<th className="th" /></tr></thead>
             <tbody>
               {shown.map((r) => (
                 <tr key={r.id} className="hover:bg-soft/60">
                   {tableFields.map((f, i) => (
                     <td key={f.key} className={`td tabular-nums ${align(f, i)} ${i === 0 ? "font-semibold" : ""}`}>{display(f, r[f.key])}</td>
                   ))}
+                  {extraColumns.map((c) => <td key={c.label} className={`td tabular-nums ${centerColumns ? "text-center" : ""}`}>{c.render(r)}</td>)}
                   <td className="td whitespace-nowrap text-right">
+                    {rowActions?.(r, load)}
                     <button className="btn btn-quiet px-2" onClick={() => setEditing({ ...r })} aria-label={`Edit ${String(r.name)}`}><Pencil size={15} /></button>
                     <button className="btn btn-danger px-2" onClick={() => remove(r)} aria-label={`Delete ${String(r.name)}`}><Trash2 size={15} /></button>
                   </td>

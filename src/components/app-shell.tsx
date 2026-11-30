@@ -49,7 +49,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         className={`no-print fixed inset-y-0 left-0 z-40 flex w-60 flex-col bg-navy text-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}
       >
         <Link href="/dashboard" className="flex items-center gap-3 px-5 pt-6 pb-8">
-          <img src="/brand/mark.png" alt="" className="h-9 w-9 rounded outline outline-white/25" />
+          <img src="/brand/mark.png" alt="" className="h-9 w-9" />
           <img src="/brand/wordmark-light.png" alt="Ramdan Builders Corporation" className="h-6 w-auto" />
         </Link>
         <nav className="flex flex-1 flex-col gap-1 px-3">

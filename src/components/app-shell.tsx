@@ -37,20 +37,20 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[240px_1fr] print:block">
+    <div className="min-h-screen lg:grid lg:grid-cols-[260px_1fr] print:block">
       <header className="no-print sticky top-0 z-30 flex items-center gap-3 bg-navy px-4 py-2.5 text-white lg:hidden">
         <button className="rounded p-1 hover:bg-white/10" onClick={() => setOpen((o) => !o)} aria-label={open ? "Close menu" : "Open menu"}>
           {open ? <X size={22} /> : <Menu size={22} />}
         </button>
-        <img src="/brand/wordmark-light.png" alt="Ramdan Builders Corporation" className="h-5 w-auto" />
+        <img src="/brand/wordmark-light.png" alt="Ramdan Builders Corporation" className="h-6 w-auto" />
       </header>
 
       <aside
-        className={`no-print fixed inset-y-0 left-0 z-40 flex w-60 flex-col bg-navy text-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}
+        className={`no-print fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col bg-navy text-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}
       >
-        <Link href="/dashboard" className="flex items-center gap-3 px-5 pt-6 pb-8">
-          <img src="/brand/mark.png" alt="" className="h-9 w-9" />
-          <img src="/brand/wordmark-light.png" alt="Ramdan Builders Corporation" className="h-6 w-auto" />
+        <Link href="/dashboard" className="flex items-center gap-3 px-5 pt-7 pb-9">
+          <img src="/brand/mark.png" alt="" className="h-11 w-11 shrink-0" />
+          <img src="/brand/wordmark-light.png" alt="Ramdan Builders Corporation" className="h-7 w-auto" />
         </Link>
         <nav className="flex flex-1 flex-col gap-1 px-3">
           {NAV.map(({ href, label, icon: Icon }) => {

@@ -28,7 +28,7 @@ export const CATS: [string, string][] = [
 export const CATNAME: Record<string, string> = Object.fromEntries(CATS);
 
 export type FieldKey = "L" | "W" | "T" | "N" | "M";
-type ItemType = "vol" | "area" | "len" | "count" | "rent";
+export type ItemType = "vol" | "area" | "len" | "count" | "rent";
 
 export const FIELDS: Record<ItemType, [FieldKey, string, string][]> = {
   vol: [["L", "Length", "m"], ["W", "Width", "m"], ["T", "Depth", "m"], ["N", "Count", "×"]],
@@ -41,7 +41,21 @@ export const FIELDS: Record<ItemType, [FieldKey, string, string][]> = {
 export type WorkItem = {
   id: string; cat: string; name: string; alias: string; unit: string; type: ItemType;
   m: Record<string, number>; lab: number; eq: number;
+  /** true for items added in one estimate (not built in) */
+  custom?: boolean;
 };
+
+/** An item added to one estimate: same shape as a built-in work item. */
+export type CustomItem = Omit<WorkItem, "custom" | "alias"> & { alias?: string };
+
+/** How an added item's quantity is measured. */
+export const MEASURES: { type: ItemType; label: string; example: string }[] = [
+  { type: "vol", label: "Length × Width × Depth", example: "volume, e.g. m³ of concrete" },
+  { type: "area", label: "Length × Width", example: "area, e.g. m² of wall or floor" },
+  { type: "len", label: "Length only", example: "running length, e.g. lm of pipe" },
+  { type: "count", label: "Plain number", example: "pieces, sets, lots, bags" },
+  { type: "rent", label: "Sets × Months", example: "rentals" },
+];
 
 const CONC = { cement: 9, sand: 0.5, gravel: 1.0 }; // class A (1:2:4) per m³
 const it = (id: string, cat: string, name: string, alias: string, unit: string, type: ItemType, m: Record<string, number>, lab: number, eq: number): WorkItem =>
@@ -112,6 +126,8 @@ export type LoadRow = { name: string; va: number; qty: number };
 export type ProjectData = {
   qty: Record<string, Partial<Record<FieldKey, string>>>;
   rates: Record<string, { lab?: number; eq?: number }>;
+  /** items added to this estimate */
+  custom: CustomItem[];
   /** material code → chosen offer id; missing or "" means the main price */
   supplierPick: Record<string, string>;
   crew: CrewRow[];
@@ -125,6 +141,7 @@ export function newProjectData(): ProjectData {
   return {
     qty: {},
     rates: {},
+    custom: [],
     supplierPick: {},
     crew: [
       { role: "Foreman", count: 1, rate: 1200 },
@@ -154,6 +171,11 @@ export function normalize(raw: unknown): ProjectData {
   const base = newProjectData();
   const d = (raw && typeof raw === "object" ? raw : {}) as Partial<ProjectData>;
   return { ...base, ...d, quote: { ...base.quote, ...(d.quote ?? {}) } };
+}
+
+/** Built-in items plus this estimate's added items. */
+export function itemsOf(d: ProjectData): WorkItem[] {
+  return [...ITEMS, ...(d.custom ?? []).map((c): WorkItem => ({ ...c, alias: c.alias ?? "", custom: true }))];
 }
 
 export const num = (v: unknown) => { const x = parseFloat(String(v ?? "")); return Number.isFinite(x) ? x : 0; };
@@ -213,7 +235,7 @@ export type Summary = {
 export function summarize(d: ProjectData, book: PriceBook): Summary {
   let mat = 0, lab = 0, eq = 0;
   const cats: Record<string, CatTotals> = {};
-  for (const item of ITEMS) {
+  for (const item of itemsOf(d)) {
     const l = line(item, d, book);
     mat += l.mat; lab += l.lab; eq += l.eq;
     const c = (cats[item.cat] ??= { mat: 0, lab: 0, eq: 0, total: 0 });
@@ -231,7 +253,7 @@ export type BoqRow = { head: string; cat: string } | { no: string; item: WorkIte
 export function boqRows(d: ProjectData, book: PriceBook): BoqRow[] {
   const rows: BoqRow[] = [];
   CATS.forEach(([c, n], ci) => {
-    const its = ITEMS.filter((i) => i.cat === c).map((i) => [i, line(i, d, book)] as const).filter(([, l]) => l.q);
+    const its = itemsOf(d).filter((i) => i.cat === c).map((i) => [i, line(i, d, book)] as const).filter(([, l]) => l.q);
     if (!its.length) return;
     rows.push({ head: `${ci + 1}. ${n}`, cat: c });
     its.forEach(([item, l], ii) => rows.push({ no: `${ci + 1}.${ii + 1}`, item, l }));
@@ -245,7 +267,7 @@ export const roundUp = (q: number, unit: string) =>
 /** Bill of materials: code → total quantity needed. */
 export function bom(d: ProjectData): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const item of ITEMS) {
+  for (const item of itemsOf(d)) {
     const q = qtyOf(item, d);
     if (!q) continue;
     for (const [code, f] of Object.entries(item.m)) out[code] = (out[code] || 0) + q * f;

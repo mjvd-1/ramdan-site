@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
-import { Plus, Printer, RotateCcw, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Pencil, Plus, Printer, RotateCcw, Trash2, X } from "lucide-react";
 import {
-  CATS, FIELDS, ITEMS, ITEM, bom, cheapestPick, boqRows, crewDaily, elecLoad, eqRate, labRate, line, num, roundUp, unitMat,
-  type FieldKey, type PriceBook, type ProjectData, type Summary,
+  CATS, FIELDS, ITEMS, ITEM, itemsOf, bom, cheapestPick, boqRows, crewDaily, elecLoad, eqRate, labRate, line, num, roundUp, unitMat,
+  type CustomItem, type FieldKey, type PriceBook, type ProjectData, type Summary, type WorkItem,
 } from "@/lib/boq";
 import { fx, longDate, money } from "@/lib/format";
 import { Empty } from "@/components/ui";
 import type { TabId, Update } from "./editor";
+import CustomItemModal from "./custom-item";
 
 type Props = {
   data: ProjectData; book: PriceBook; update: Update; summary: Summary;
@@ -28,7 +29,9 @@ function NoQuantities({ setTab }: { setTab: (t: TabId) => void }) {
 }
 
 /* ---------- Estimate ---------- */
-export function EstimateTab({ data, book, update, summary, focusItem, clearFocus }: Props & { focusItem: string | null; clearFocus: () => void }) {
+export function EstimateTab({ data, book, update, summary, confirm, focusItem, clearFocus }: Props & { focusItem: string | null; clearFocus: () => void }) {
+  const [adding, setAdding] = useState<{ cat: string; item?: CustomItem } | null>(null);
+
   useEffect(() => {
     if (!focusItem) return;
     const row = document.getElementById(`row-${focusItem}`);
@@ -42,6 +45,24 @@ export function EstimateTab({ data, book, update, summary, focusItem, clearFocus
   const setQty = (id: string, k: FieldKey, v: string) =>
     update((d) => ({ ...d, qty: { ...d.qty, [id]: { ...d.qty[id], [k]: v } } }));
 
+  const saveItem = (item: CustomItem) => {
+    update((d) => {
+      const exists = d.custom.some((c) => c.id === item.id);
+      return { ...d, custom: exists ? d.custom.map((c) => (c.id === item.id ? item : c)) : [...d.custom, item] };
+    });
+    setAdding(null);
+  };
+
+  const removeItem = async (item: WorkItem) => {
+    if (!(await confirm(`Remove "${item.name}" from this estimate? You can undo this.`, "Remove item"))) return;
+    update((d) => {
+      const qty = { ...d.qty }; delete qty[item.id];
+      return { ...d, qty, custom: d.custom.filter((c) => c.id !== item.id) };
+    });
+  };
+
+  const all = itemsOf(data);
+
   return (
     <div>
       <div className="no-print mb-4 flex flex-wrap gap-1.5">
@@ -49,25 +70,28 @@ export function EstimateTab({ data, book, update, summary, focusItem, clearFocus
           <a key={c} href={`#sec-${c}`} className="rounded-full bg-navy-soft px-3 py-1 text-[13px] font-semibold text-accent hover:bg-navy hover:text-white">{n}</a>
         ))}
       </div>
-      <p className="mb-4 text-sm text-muted">Enter sizes in meters. Quantities and costs update as you type and save automatically.</p>
+      <p className="mb-4 text-sm text-muted">Enter sizes in meters. Quantities and costs update as you type and save automatically. Use <b>+ Add item</b> in any section for work that is not listed.</p>
       {CATS.map(([c, n]) => (
         <section key={c} id={`sec-${c}`} className="card mb-4 scroll-mt-48 overflow-x-auto p-4">
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-2 flex items-center justify-between gap-3">
             <h2 className="text-lg font-bold">{n}</h2>
             <strong className="text-lg text-accent tabular-nums">{money(summary.cats[c]?.total)}</strong>
           </div>
-          <table className="w-full min-w-[760px] text-sm">
-            <thead><tr><th className="th w-[24%]">Item</th><th className="th">Measurements</th><th className="th text-right">Quantity</th><th className="th text-right">Unit cost</th><th className="th text-right">Amount</th></tr></thead>
+          <table className="w-full min-w-[800px] text-sm">
+            <thead><tr><th className="th w-[24%]">Item</th><th className="th">Measurements</th><th className="th text-right">Quantity</th><th className="th text-right">Unit cost</th><th className="th text-right">Amount</th><th className="th w-[72px]" /></tr></thead>
             <tbody>
-              {ITEMS.filter((i) => i.cat === c).map((it) => {
+              {all.filter((i) => i.cat === c).map((it) => {
                 const l = line(it, data, book);
                 const v = data.qty[it.id] ?? {};
                 const dim = l.q ? "" : "text-faint";
+                const mats = Object.keys(it.m).length;
                 return (
                   <tr key={it.id} id={`row-${it.id}`} className="border-b border-soft transition-colors">
                     <td className="px-2 py-2">
                       <b className={`block ${l.q ? "text-accent" : ""}`}>{it.name}</b>
-                      <small className="text-muted italic">{it.alias}</small>
+                      {it.custom
+                        ? <small className="text-muted"><span className="mr-1 rounded bg-navy-soft px-1.5 py-px text-[10px] font-bold tracking-wide text-accent uppercase">Added</span>{mats ? `${mats} material${mats > 1 ? "s" : ""}` : "no materials"}</small>
+                        : <small className="text-muted italic">{it.alias}</small>}
                     </td>
                     <td className="px-2 py-2">
                       <div className="flex flex-wrap gap-2">
@@ -83,13 +107,22 @@ export function EstimateTab({ data, book, update, summary, focusItem, clearFocus
                     <td className={`num px-2 whitespace-nowrap ${dim}`}>{fx(l.q)} {it.unit}</td>
                     <td className="num px-2 whitespace-nowrap text-muted">{money(unitMat(it, book) + labRate(it, data) + eqRate(it, data))}</td>
                     <td className={`num px-2 font-bold whitespace-nowrap ${dim}`}>{money(l.total)}</td>
+                    <td className="px-1 text-right whitespace-nowrap">
+                      {it.custom && <>
+                        <button className="btn btn-quiet px-1.5" title="Edit item" aria-label={`Edit ${it.name}`}
+                          onClick={() => setAdding({ cat: c, item: data.custom.find((x) => x.id === it.id) })}><Pencil size={15} /></button>
+                        <button className="btn btn-danger px-1.5" title="Remove item" aria-label={`Remove ${it.name}`} onClick={() => removeItem(it)}><Trash2 size={15} /></button>
+                      </>}
+                    </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+          <button className="btn mt-3" onClick={() => setAdding({ cat: c })}><Plus size={15} /> Add item to {n}</button>
         </section>
       ))}
+      {adding && <CustomItemModal cat={adding.cat} item={adding.item} book={book} onSave={saveItem} onClose={() => setAdding(null)} />}
     </div>
   );
 }
@@ -349,7 +382,7 @@ export function QuoteTab({ data, book, update, summary, meta }: Props) {
           <tbody>
             {cats.length ? cats.map(([c, n], i) => (
               <tr key={c}><td className="td align-top">{i + 1}</td>
-                <td className="td">{n}<small className="block text-xs text-muted">{ITEMS.filter((it) => it.cat === c && line(it, data, book).q).map((it) => it.name).join(", ")}</small></td>
+                <td className="td">{n}<small className="block text-xs text-muted">{itemsOf(data).filter((it) => it.cat === c && line(it, data, book).q).map((it) => it.name).join(", ")}</small></td>
                 <td className="td num align-top">{money(summary.cats[c].total * factor)}</td></tr>
             )) : <tr><td colSpan={3} className="td text-muted">No work items yet.</td></tr>}
           </tbody>
@@ -375,6 +408,7 @@ export function RatesTab({ data, update }: Props) {
       <p className="mb-3 text-sm text-muted">
         Labor and equipment cost per unit of work, for this estimate only. Material prices are set for everyone in the{" "}
         <Link href="/materials" className="font-semibold text-accent underline">Material database</Link>.
+        Items you added yourself keep their labor and equipment cost in their own window (✏️ on the Estimate tab).
       </p>
       <table className="w-full min-w-[620px] text-sm">
         <thead><tr><th className="th">Item</th><th className="th">Unit</th><th className="th text-right">Labor (₱)</th><th className="th text-right">Equipment (₱)</th><th className="th" /></tr></thead>

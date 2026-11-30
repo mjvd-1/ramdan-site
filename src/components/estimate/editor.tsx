@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { ArrowLeft, FileSpreadsheet, Redo2, Search, Undo2 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { errorText, money } from "@/lib/format";
-import { CATNAME, ITEMS, REQUIRED_CODES, applyPicks, normalize, summarize, type PriceBook, type ProjectData } from "@/lib/boq";
+import { CATNAME, REQUIRED_CODES, itemsOf, applyPicks, normalize, summarize, type PriceBook, type ProjectData } from "@/lib/boq";
 import { STATUSES } from "@/lib/projects";
 import { exportEstimateXlsx } from "@/lib/excel";
 import { Loading, Page, useConfirm } from "@/components/ui";
@@ -133,8 +133,8 @@ export default function Editor({ id }: { id: string }) {
   const results = useMemo(() => {
     const t = query.trim().toLowerCase();
     if (t.length < 2) return [];
-    return ITEMS.filter((i) => `${i.name} ${i.alias} ${CATNAME[i.cat]}`.toLowerCase().includes(t)).slice(0, 10);
-  }, [query]);
+    return (data ? itemsOf(data) : []).filter((i) => `${i.name} ${i.alias} ${CATNAME[i.cat]}`.toLowerCase().includes(t)).slice(0, 10);
+  }, [query, data]);
 
   if (missing) return <Page><p className="py-10 text-center">This estimate was not found. <Link className="font-semibold text-accent underline" href="/estimates">Back to estimates</Link></p></Page>;
   if (!meta || !data || !summary) return <Page><Loading label="Opening estimate…" /></Page>;

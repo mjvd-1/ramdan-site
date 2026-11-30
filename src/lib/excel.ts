@@ -1,5 +1,5 @@
 import {
-  CATNAME, CATS, ITEMS, bom, boqRows, crewDaily, elecLoad, eqRate, labRate, num, qtyOf, roundUp, summarize, unitMat,
+  CATNAME, CATS, itemsOf, bom, boqRows, crewDaily, elecLoad, eqRate, labRate, num, qtyOf, roundUp, summarize, unitMat,
   type PriceBook, type ProjectData,
 } from "./boq";
 import { cleanFileName, longDate } from "./format";
@@ -72,7 +72,7 @@ export async function exportEstimateXlsx(meta: Meta, d: ProjectData, book: Price
   ], [40, 10, 8, 26, 12, 16], [5, 6]);
 
   const meas: Cell[][] = [];
-  for (const it of ITEMS) {
+  for (const it of itemsOf(d)) {
     const qn = qtyOf(it, d); if (!qn) continue;
     const v = d.qty[it.id] ?? {};
     const c = (k: "L" | "W" | "T" | "N" | "M") => (v[k] === undefined || v[k] === "" ? null : num(v[k]));
@@ -99,7 +99,7 @@ export async function exportEstimateXlsx(meta: Meta, d: ProjectData, book: Price
   sheet("Prices", "Prices used", ["Material / work item", "Unit", "Price or labor", "Equipment"], [
     ...Object.values(book).sort((a, b2) => a.name.localeCompare(b2.name)).map((m): Cell[] => [m.name, m.unit, m.price, null]),
     [], ["Labor and equipment per unit of work"],
-    ...ITEMS.map((it): Cell[] => [it.name, it.unit, labRate(it, d), eqRate(it, d)]),
+    ...itemsOf(d).map((it): Cell[] => [it.custom ? `${it.name} (added)` : it.name, it.unit, labRate(it, d), eqRate(it, d)]),
   ], [40, 10, 14, 14], [3, 4]);
 
   const buf = await wb.xlsx.writeBuffer();

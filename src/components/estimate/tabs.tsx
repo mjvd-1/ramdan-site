@@ -34,8 +34,8 @@ export function EstimateTab({ data, book, update, summary, focusItem, clearFocus
     const row = document.getElementById(`row-${focusItem}`);
     row?.scrollIntoView({ block: "center", behavior: "smooth" });
     row?.querySelector("input")?.focus({ preventScroll: true });
-    row?.classList.add("bg-[#fff4cf]");
-    const t = setTimeout(() => { row?.classList.remove("bg-[#fff4cf]"); clearFocus(); }, 1600);
+    row?.classList.add("bg-flash");
+    const t = setTimeout(() => { row?.classList.remove("bg-flash"); clearFocus(); }, 1600);
     return () => clearTimeout(t);
   }, [focusItem, clearFocus]);
 
@@ -46,7 +46,7 @@ export function EstimateTab({ data, book, update, summary, focusItem, clearFocus
     <div>
       <div className="no-print mb-4 flex flex-wrap gap-1.5">
         {CATS.map(([c, n]) => (
-          <a key={c} href={`#sec-${c}`} className="rounded-full bg-navy-soft px-3 py-1 text-[13px] font-semibold text-navy hover:bg-navy hover:text-white">{n}</a>
+          <a key={c} href={`#sec-${c}`} className="rounded-full bg-navy-soft px-3 py-1 text-[13px] font-semibold text-accent hover:bg-navy hover:text-white">{n}</a>
         ))}
       </div>
       <p className="mb-4 text-sm text-muted">Enter sizes in meters. Quantities and costs update as you type and save automatically.</p>
@@ -54,7 +54,7 @@ export function EstimateTab({ data, book, update, summary, focusItem, clearFocus
         <section key={c} id={`sec-${c}`} className="card mb-4 scroll-mt-48 overflow-x-auto p-4">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-lg font-bold">{n}</h2>
-            <strong className="text-lg text-navy tabular-nums">{money(summary.cats[c]?.total)}</strong>
+            <strong className="text-lg text-accent tabular-nums">{money(summary.cats[c]?.total)}</strong>
           </div>
           <table className="w-full min-w-[760px] text-sm">
             <thead><tr><th className="th w-[24%]">Item</th><th className="th">Measurements</th><th className="th text-right">Quantity</th><th className="th text-right">Unit cost</th><th className="th text-right">Amount</th></tr></thead>
@@ -62,18 +62,18 @@ export function EstimateTab({ data, book, update, summary, focusItem, clearFocus
               {ITEMS.filter((i) => i.cat === c).map((it) => {
                 const l = line(it, data, book);
                 const v = data.qty[it.id] ?? {};
-                const dim = l.q ? "" : "text-[#b4b8bb]";
+                const dim = l.q ? "" : "text-faint";
                 return (
                   <tr key={it.id} id={`row-${it.id}`} className="border-b border-soft transition-colors">
                     <td className="px-2 py-2">
-                      <b className={`block ${l.q ? "text-navy" : ""}`}>{it.name}</b>
+                      <b className={`block ${l.q ? "text-accent" : ""}`}>{it.name}</b>
                       <small className="text-muted italic">{it.alias}</small>
                     </td>
                     <td className="px-2 py-2">
                       <div className="flex flex-wrap gap-2">
                         {FIELDS[it.type].map(([k, label, unit]) => (
                           <label key={k} className="flex w-[100px] flex-col text-[11px] font-semibold text-muted">
-                            <span>{label} {unit && <i className="font-normal not-italic text-[#9aa2a8]">{unit}</i>}</span>
+                            <span>{label} {unit && <i className="font-normal not-italic text-faint">{unit}</i>}</span>
                             <NumIn id={`q-${it.id}-${k}`} value={v[k] ?? ""} onChange={(val) => setQty(it.id, k, val)}
                               placeholder={k === "N" && it.type !== "count" && it.type !== "rent" ? "1" : "0"} className="py-1" />
                           </label>
@@ -106,13 +106,13 @@ function Totals({ summary, data, full = true }: { summary: Summary; data: Projec
       <tbody>
         {full && <>
           <Row label="Materials" v={summary.mat} /><Row label="Labor" v={summary.lab} /><Row label="Equipment" v={summary.eq} />
-          <Row label="Direct cost" v={summary.direct} cls="border-t border-ink font-bold" />
+          <Row label="Direct cost" v={summary.direct} cls="border-t border-rule font-bold" />
           <Row label={`Contingency (${fx(num(q.contingency))}%)`} v={summary.contingency} />
           <Row label={`Overhead and profit (${fx(num(q.markup))}%)`} v={summary.markup} />
         </>}
         {!full && <Row label="Subtotal" v={summary.sub} />}
         {q.vat && <Row label="VAT (12%)" v={summary.vat} />}
-        <tr className="border-t-2 border-ink text-lg font-extrabold text-navy">
+        <tr className="border-t-2 border-rule text-lg font-extrabold text-accent">
           <td className="px-2 py-2">{full ? "Total project cost" : "Total contract price"}</td><td className="num px-2 py-2">{money(summary.total)}</td>
         </tr>
       </tbody>
@@ -157,7 +157,7 @@ export function MaterialsTab({ data, book, setTab }: Props) {
   let total = 0;
   return (
     <div className="card overflow-x-auto p-4">
-      <p className="mb-3 text-sm text-muted">What to buy, rounded up to whole units. Prices come from the <Link href="/materials" className="font-semibold text-navy underline">Material database</Link>.</p>
+      <p className="mb-3 text-sm text-muted">What to buy, rounded up to whole units. Prices come from the <Link href="/materials" className="font-semibold text-accent underline">Material database</Link>.</p>
       <table className="w-full min-w-[620px] text-sm">
         <thead><tr><th className="th">Material</th><th className="th text-right">Quantity</th><th className="th">Unit</th><th className="th text-right">Unit price</th><th className="th text-right">Amount</th></tr></thead>
         <tbody>
@@ -176,7 +176,7 @@ export function MaterialsTab({ data, book, setTab }: Props) {
             );
           })}
         </tbody>
-        <tfoot><tr className="font-extrabold"><td className="border-t-2 border-ink px-2 py-2" colSpan={4}>Total materials (rounded quantities)</td><td className="num border-t-2 border-ink px-2 py-2">{money(total)}</td></tr></tfoot>
+        <tfoot><tr className="font-extrabold"><td className="border-t-2 border-rule px-2 py-2" colSpan={4}>Total materials (rounded quantities)</td><td className="num border-t-2 border-rule px-2 py-2">{money(total)}</td></tr></tfoot>
       </table>
     </div>
   );
@@ -208,12 +208,12 @@ export function ManpowerTab({ data, update, summary }: Props) {
               </tr>
             ))}
           </tbody>
-          <tfoot><tr className="font-extrabold"><td className="border-t-2 border-ink px-2 py-2" colSpan={3}>Crew cost per day</td><td className="num border-t-2 border-ink px-2 py-2">{money(daily)}</td><td className="border-t-2 border-ink" /></tr></tfoot>
+          <tfoot><tr className="font-extrabold"><td className="border-t-2 border-rule px-2 py-2" colSpan={3}>Crew cost per day</td><td className="num border-t-2 border-rule px-2 py-2">{money(daily)}</td><td className="border-t-2 border-rule" /></tr></tfoot>
         </table>
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[["Labor in estimate", money(summary.lab)], ["Working days", String(days)], ["Calendar weeks (6-day week)", String(Math.ceil(days / 6))], ["Workers on site", String(data.crew.reduce((a, c) => a + num(c.count), 0))]].map(([k, v]) => (
-          <div key={k} className="card border-l-4 border-l-navy p-4"><span className="block text-xs font-semibold text-muted">{k}</span><b className="text-2xl tabular-nums [font-stretch:112%]">{v}</b></div>
+          <div key={k} className="card border-l-4 border-l-accent p-4"><span className="block text-xs font-semibold text-muted">{k}</span><b className="text-2xl tabular-nums [font-stretch:112%]">{v}</b></div>
         ))}
       </div>
       <div className="card p-4">
@@ -271,7 +271,7 @@ export function ElectricalTab({ data, update }: Props) {
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[["Total connected load", `${fx(e.va, 0)} VA`], ["Current at 230 V", `${fx(e.amps, 1)} A`], ["Design current (×1.25)", `${fx(e.need, 1)} A`], ["Suggested main breaker", `${e.breaker} AT`]].map(([k, v]) => (
-          <div key={k} className="card border-l-4 border-l-navy p-4"><span className="block text-xs font-semibold text-muted">{k}</span><b className="text-2xl tabular-nums [font-stretch:112%]">{v}</b></div>
+          <div key={k} className="card border-l-4 border-l-accent p-4"><span className="block text-xs font-semibold text-muted">{k}</span><b className="text-2xl tabular-nums [font-stretch:112%]">{v}</b></div>
         ))}
       </div>
       <p className="text-sm text-warn">This is a quick estimate. A licensed electrical engineer must check and sign the final plan and load schedule.</p>
@@ -299,8 +299,8 @@ export function QuoteTab({ data, book, update, summary, meta }: Props) {
         <div className="mt-4 flex justify-end"><button className="btn btn-primary" onClick={() => window.print()}><Printer size={16} /> Print or save as PDF</button></div>
       </div>
 
-      <article className="mx-auto max-w-[860px] rounded-lg border border-line bg-white p-8 shadow-sm sm:p-12 print:max-w-none print:border-0 print:p-0 print:shadow-none">
-        <header className="mb-5 flex flex-wrap justify-between gap-4 border-b-[3px] border-navy pb-4">
+      <article className="mx-auto max-w-[860px] rounded-lg border border-line bg-surface p-8 shadow-sm sm:p-12 print:max-w-none print:border-0 print:p-0 print:shadow-none">
+        <header className="mb-5 flex flex-wrap justify-between gap-4 border-b-[3px] border-accent pb-4">
           <div className="flex items-center gap-4">
             <img src="/brand/mark.png" alt="" className="h-14 w-14 rounded [print-color-adjust:exact]" />
             <div><h2 className="text-2xl font-extrabold">Ramdan Builders Corporation</h2><p className="text-sm text-muted">Quotation · Building Stories. Creating Legacies.</p></div>
@@ -323,10 +323,10 @@ export function QuoteTab({ data, book, update, summary, meta }: Props) {
           </tbody>
         </table>
         <div className="mt-3"><Totals summary={summary} data={data} full={false} /></div>
-        {q.notes && <p className="mt-6 text-sm whitespace-pre-wrap text-[#3d4449]">{q.notes}</p>}
+        {q.notes && <p className="mt-6 text-sm whitespace-pre-wrap text-ink/80">{q.notes}</p>}
         <div className="mt-14 grid grid-cols-2 gap-14 text-sm text-muted">
-          <div><span className="mb-1 block min-h-[26px] border-b border-ink font-semibold text-ink">{q.preparedBy}</span>Prepared by</div>
-          <div><span className="mb-1 block min-h-[26px] border-b border-ink" />Conforme (owner)</div>
+          <div><span className="mb-1 block min-h-[26px] border-b border-rule font-semibold text-ink">{q.preparedBy}</span>Prepared by</div>
+          <div><span className="mb-1 block min-h-[26px] border-b border-rule" />Conforme (owner)</div>
         </div>
       </article>
     </div>
@@ -342,7 +342,7 @@ export function RatesTab({ data, update }: Props) {
     <div className="card overflow-x-auto p-4">
       <p className="mb-3 text-sm text-muted">
         Labor and equipment cost per unit of work, for this estimate only. Material prices are set for everyone in the{" "}
-        <Link href="/materials" className="font-semibold text-navy underline">Material database</Link>.
+        <Link href="/materials" className="font-semibold text-accent underline">Material database</Link>.
       </p>
       <table className="w-full min-w-[620px] text-sm">
         <thead><tr><th className="th">Item</th><th className="th">Unit</th><th className="th text-right">Labor (₱)</th><th className="th text-right">Equipment (₱)</th><th className="th" /></tr></thead>
@@ -350,7 +350,7 @@ export function RatesTab({ data, update }: Props) {
           {ITEMS.map((it) => {
             const changed = data.rates[it.id] && (labRate(it, data) !== ITEM[it.id].lab || eqRate(it, data) !== ITEM[it.id].eq);
             return (
-              <tr key={it.id} className={changed ? "bg-[#fdf3df]" : ""}>
+              <tr key={it.id} className={changed ? "bg-changed" : ""}>
                 <td className="td">{it.name}</td><td className="td">{it.unit}</td>
                 <td className="td"><NumIn id={`rate-${it.id}-lab`} label={`Labor for ${it.name}`} className="ml-auto max-w-[130px]" value={labRate(it, data)} onChange={(v) => set(it.id, "lab", v)} /></td>
                 <td className="td"><NumIn id={`rate-${it.id}-eq`} label={`Equipment for ${it.name}`} className="ml-auto max-w-[130px]" value={eqRate(it, data)} onChange={(v) => set(it.id, "eq", v)} /></td>

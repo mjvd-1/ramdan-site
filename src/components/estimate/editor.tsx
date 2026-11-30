@@ -134,7 +134,7 @@ export default function Editor({ id }: { id: string }) {
     return ITEMS.filter((i) => `${i.name} ${i.alias} ${CATNAME[i.cat]}`.toLowerCase().includes(t)).slice(0, 10);
   }, [query]);
 
-  if (missing) return <Page><p className="py-10 text-center">This estimate was not found. <Link className="font-semibold text-navy underline" href="/estimates">Back to estimates</Link></p></Page>;
+  if (missing) return <Page><p className="py-10 text-center">This estimate was not found. <Link className="font-semibold text-accent underline" href="/estimates">Back to estimates</Link></p></Page>;
   if (!meta || !data || !summary) return <Page><Loading label="Opening estimate…" /></Page>;
 
   const missingCodes = REQUIRED_CODES.filter((c) => !book[c]);
@@ -150,7 +150,7 @@ export default function Editor({ id }: { id: string }) {
   return (
     <div>
       {confirmUI}
-      <header className="no-print sticky top-[44px] z-20 border-b border-line bg-white lg:top-0">
+      <header className="no-print sticky top-[44px] z-20 border-b border-line bg-surface lg:top-0">
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3 px-4 pt-3 pb-3 sm:px-6">
           <Link href="/estimates" className="btn btn-quiet self-center px-1" aria-label="Back to estimates"><ArrowLeft size={18} /></Link>
           <div className="min-w-[180px] flex-[1.2_1_180px]">
@@ -179,7 +179,7 @@ export default function Editor({ id }: { id: string }) {
             <Search size={15} className="absolute bottom-2.5 left-2.5 text-muted" />
             <input id="p-search" type="search" className="input pl-8" placeholder="e.g. palitada, hagdan" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" />
             {results.length > 0 && (
-              <div className="absolute top-full right-0 left-0 z-30 mt-1 max-h-80 overflow-auto rounded-md border border-line bg-white shadow-xl">
+              <div className="absolute top-full right-0 left-0 z-30 mt-1 max-h-80 overflow-auto rounded-md border border-line bg-surface shadow-xl">
                 {results.map((i) => (
                   <button key={i.id} className="block w-full border-b border-soft px-3 py-2 text-left hover:bg-soft"
                     onClick={() => { setTab("estimate"); setFocusItem(i.id); setQuery(""); }}>
@@ -196,7 +196,7 @@ export default function Editor({ id }: { id: string }) {
           </div>
           <div className="ml-auto text-right">
             <span className="label mb-0">Estimated total</span>
-            <strong className="block text-[22px] whitespace-nowrap text-navy tabular-nums [font-stretch:112%]">{money(summary.total)}</strong>
+            <strong className="block text-[22px] whitespace-nowrap text-accent tabular-nums [font-stretch:112%]">{money(summary.total)}</strong>
             <span className={`text-xs ${saveState === "error" ? "text-warn" : "text-muted"}`}>
               {saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved. Check your connection." : "All changes saved"}
             </span>
@@ -205,7 +205,7 @@ export default function Editor({ id }: { id: string }) {
         <nav className="flex gap-0.5 overflow-x-auto px-4 sm:px-6" aria-label="Estimate sections">
           {TABS.map(([t, label]) => (
             <button key={t} onClick={() => setTab(t)}
-              className={`border-b-[3px] px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap ${tab === t ? "border-navy text-navy" : "border-transparent text-muted hover:text-ink"}`}>
+              className={`border-b-[3px] px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap ${tab === t ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"}`}>
               {label}
             </button>
           ))}
@@ -214,7 +214,7 @@ export default function Editor({ id }: { id: string }) {
 
       <Page>
         {missingCodes.length > 0 && (
-          <p className="no-print mb-4 rounded-md border border-[#f1c9b5] bg-[#fdf1ea] px-4 py-3 text-sm text-warn">
+          <p className="no-print mb-4 rounded-md border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn">
             {missingCodes.length} material{missingCodes.length > 1 ? "s" : ""} used by the estimator {missingCodes.length > 1 ? "are" : "is"} missing from the{" "}
             <Link href="/materials" className="font-semibold underline">Material database</Link>, so {missingCodes.length > 1 ? "they count" : "it counts"} as ₱0: {missingCodes.join(", ")}.
             Add them with exactly these codes.

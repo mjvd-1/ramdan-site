@@ -53,10 +53,10 @@ export default function DashboardPage() {
         <section className="card min-w-0 overflow-x-auto p-4">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-lg font-bold">Recent estimates</h2>
-            <Link href="/estimates" className="text-sm font-semibold text-navy hover:underline">See all</Link>
+            <Link href="/estimates" className="text-sm font-semibold text-accent hover:underline">See all</Link>
           </div>
           {!stats.projects.length ? (
-            <p className="py-6 text-sm text-muted">No estimates yet. <Link href="/estimates" className="font-semibold text-navy underline">Make your first one</Link>.</p>
+            <p className="py-6 text-sm text-muted">No estimates yet. <Link href="/estimates" className="font-semibold text-accent underline">Make your first one</Link>.</p>
           ) : (
             <table className="w-full min-w-[520px] text-sm">
               <thead><tr><th className="th">Project</th><th className="th">Owner</th><th className="th">Status</th><th className="th">Changed</th><th className="th text-right">Total</th></tr></thead>
@@ -65,7 +65,7 @@ export default function DashboardPage() {
                   const s = statusOf(p.status);
                   return (
                     <tr key={p.id} className="hover:bg-soft/60">
-                      <td className="td font-semibold"><Link href={`/estimates/${p.id}`} className="text-navy hover:underline">{p.name}</Link></td>
+                      <td className="td font-semibold"><Link href={`/estimates/${p.id}`} className="text-accent hover:underline">{p.name}</Link></td>
                       <td className="td">{p.owners?.name ?? ""}</td>
                       <td className="td"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${s.cls}`}>{s.label}</span></td>
                       <td className="td text-muted">{dateText(p.updated_at)}</td>
@@ -90,7 +90,7 @@ export default function DashboardPage() {
 
 function Tile({ label, value, note }: { label: string; value: string; note: string }) {
   return (
-    <div className="card border-l-4 border-l-navy p-4">
+    <div className="card border-l-4 border-l-accent p-4">
       <span className="block text-xs font-semibold text-muted">{label}</span>
       <b className="block text-[26px] leading-tight tabular-nums [font-stretch:112%]">{value}</b>
       <span className="text-xs text-muted">{note}</span>
@@ -100,8 +100,8 @@ function Tile({ label, value, note }: { label: string; value: string; note: stri
 
 function Shortcut({ href, icon, label, value }: { href: string; icon: React.ReactNode; label: string; value: string }) {
   return (
-    <Link href={href} className="card flex items-center gap-3 p-4 hover:border-navy">
-      <span className="grid h-10 w-10 place-items-center rounded-md bg-navy-soft text-navy">{icon}</span>
+    <Link href={href} className="card flex items-center gap-3 p-4 hover:border-accent">
+      <span className="grid h-10 w-10 place-items-center rounded-md bg-navy-soft text-accent">{icon}</span>
       <span><b className="block text-sm">{label}</b><span className="text-sm text-muted">{value}</span></span>
     </Link>
   );

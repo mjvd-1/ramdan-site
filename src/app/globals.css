@@ -1,42 +1,133 @@
 @import "tailwindcss";
 
-/* Ramdan Builders Corporation: navy brand on a quiet light-grey ground */
+/*
+  Ramdan Builders Corporation colours.
+  Light: navy brand on a quiet light-grey ground. Dark: deep navy ground, lighter blue for links and totals.
+  Every colour is a token; dark values are set below for [data-theme="dark"] and for "System" when the computer is in dark mode.
+*/
 @theme {
-  --color-navy: #0c1937;
-  --color-navy-dark: #060e22;
-  --color-navy-soft: #e6eaf3;
-  --color-ink: #1b1d1f;
-  --color-muted: #66707a;
-  --color-line: #d6dae2;
-  --color-soft: #eef0f4;
-  --color-paper: #f4f5f7;
-  --color-good: #1d6f42;
-  --color-warn: #9a3412;
+  --color-brand: #0c1937;        /* sidebar and top bars */
+  --color-navy: #0c1937;         /* primary buttons */
+  --color-navy-dark: #060e22;    /* primary button hover */
+  --color-navy-soft: #e6eaf3;    /* chips and icon tiles */
+  --color-accent: #0c1937;       /* links, totals, active text */
+  --color-paper: #f4f5f7;        /* page background */
+  --color-surface: #ffffff;      /* cards, inputs, tables */
+  --color-ink: #1b1d1f;          /* main text */
+  --color-muted: #66707a;        /* secondary text */
+  --color-faint: #b4b8bb;        /* placeholders, empty amounts */
+  --color-line: #d6dae2;         /* borders */
+  --color-soft: #eef0f4;         /* row lines, subtle fills */
+  --color-rule: #1b1d1f;         /* strong table header rule */
+  --color-good: #1d6f42;         /* "won" text */
+  --color-good-soft: #e3f1e8;
+  --color-excel: #1d6f42;        /* Excel button */
+  --color-excel-dark: #155232;
+  --color-warn: #9a3412;         /* warnings, delete */
+  --color-warn-soft: #fdf1ea;
+  --color-warn-line: #f1c9b5;
+  --color-done-soft: #ececec;
+  --color-changed: #fdf3df;      /* edited rate rows */
+  --color-flash: #fff4cf;        /* item found by search */
   --font-sans: var(--font-archivo), "Segoe UI", system-ui, sans-serif;
 }
 
-html { color-scheme: light; }
-body { background: var(--color-paper); color: var(--color-ink); }
+@layer base {
+  :root { color-scheme: light; }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-brand: #0a1226;
+    --color-navy: #2d58b0;
+    --color-navy-dark: #244994;
+    --color-navy-soft: #1d2b4d;
+    --color-accent: #a9c1ff;
+    --color-paper: #0b1020;
+    --color-surface: #141b2c;
+    --color-ink: #e7eaf0;
+    --color-muted: #9aa5b8;
+    --color-faint: #5d6779;
+    --color-line: #2a3448;
+    --color-soft: #1b2336;
+    --color-rule: #45526d;
+    --color-good: #6fd39a;
+    --color-good-soft: #173322;
+    --color-excel: #1f7a48;
+    --color-excel-dark: #186139;
+    --color-warn: #f0916b;
+    --color-warn-soft: #3a1f17;
+    --color-warn-line: #6b3424;
+    --color-done-soft: #23293a;
+    --color-changed: #33290f;
+    --color-flash: #3d3510;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --color-brand: #0a1226;
+      --color-navy: #2d58b0;
+      --color-navy-dark: #244994;
+      --color-navy-soft: #1d2b4d;
+      --color-accent: #a9c1ff;
+      --color-paper: #0b1020;
+      --color-surface: #141b2c;
+      --color-ink: #e7eaf0;
+      --color-muted: #9aa5b8;
+      --color-faint: #5d6779;
+      --color-line: #2a3448;
+      --color-soft: #1b2336;
+      --color-rule: #45526d;
+      --color-good: #6fd39a;
+      --color-good-soft: #173322;
+      --color-excel: #1f7a48;
+      --color-excel-dark: #186139;
+      --color-warn: #f0916b;
+      --color-warn-soft: #3a1f17;
+      --color-warn-line: #6b3424;
+      --color-done-soft: #23293a;
+      --color-changed: #33290f;
+      --color-flash: #3d3510;
+    }
+  }
+
+  body { background: var(--color-paper); color: var(--color-ink); }
+}
+
+/* Show the right logo for the theme (dark navy wordmark on light, white wordmark on dark). */
+.on-dark { display: none; }
+:root[data-theme="dark"] .on-light { display: none; }
+:root[data-theme="dark"] .on-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .on-light { display: none; }
+  :root:not([data-theme="light"]) .on-dark { display: block; }
+}
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-line bg-white px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:border-navy hover:text-navy disabled:cursor-default disabled:opacity-45 disabled:hover:border-line disabled:hover:text-ink;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-line bg-surface px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:border-accent hover:text-accent disabled:cursor-default disabled:opacity-45 disabled:hover:border-line disabled:hover:text-ink;
   }
-  .btn-primary { @apply border-navy bg-navy text-white hover:bg-navy-dark hover:text-white; }
-  .btn-excel { @apply border-good bg-good text-white hover:bg-[#155232] hover:text-white hover:border-[#155232]; }
+  .btn-primary { @apply border-navy bg-navy text-white hover:border-navy-dark hover:bg-navy-dark hover:text-white; }
+  .btn-excel { @apply border-excel bg-excel text-white hover:border-excel-dark hover:bg-excel-dark hover:text-white; }
   .btn-quiet { @apply border-transparent bg-transparent text-muted hover:border-transparent; }
   .btn-danger { @apply border-transparent bg-transparent text-warn hover:border-warn hover:text-warn; }
   .input {
-    @apply w-full rounded-md border border-line bg-white px-2.5 py-1.5 text-sm text-ink placeholder:text-[#b9bec6] focus:border-navy focus:outline-2 focus:outline-navy focus:-outline-offset-1;
+    @apply w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink placeholder:text-faint focus:border-accent focus:outline-2 focus:outline-accent focus:-outline-offset-1;
   }
   .label { @apply mb-1 block text-[11px] font-bold uppercase tracking-[0.08em] text-muted; }
-  .card { @apply rounded-lg border border-line bg-white; }
-  .th { @apply border-b-2 border-ink px-2 py-2 text-left text-[11px] font-bold uppercase tracking-[0.07em] text-muted; }
+  .card { @apply rounded-lg border border-line bg-surface; }
+  .th { @apply border-b-2 border-rule px-2 py-2 text-left text-[11px] font-bold uppercase tracking-[0.07em] text-muted; }
   .td { @apply border-b border-soft px-2 py-2 align-middle; }
   .num { @apply text-right tabular-nums; }
 }
 
+/* Printing (quotations) always uses the light colours. */
 @media print {
+  :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
+    color-scheme: light;
+    --color-accent: #0c1937; --color-paper: #ffffff; --color-surface: #ffffff; --color-ink: #1b1d1f;
+    --color-muted: #66707a; --color-faint: #b4b8bb; --color-line: #d6dae2; --color-soft: #eef0f4; --color-rule: #1b1d1f;
+  }
   body { background: #fff; }
   .no-print { display: none !important; }
 }

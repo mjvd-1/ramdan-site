@@ -1,9 +1,9 @@
 export const STATUSES = [
   { value: "estimate", label: "Estimating", cls: "bg-soft text-ink" },
-  { value: "quoted", label: "Quoted", cls: "bg-navy-soft text-navy" },
-  { value: "won", label: "Won", cls: "bg-[#e3f1e8] text-good" },
-  { value: "lost", label: "Lost", cls: "bg-[#fbe9e2] text-warn" },
-  { value: "done", label: "Completed", cls: "bg-[#ececec] text-muted" },
+  { value: "quoted", label: "Quoted", cls: "bg-navy-soft text-accent" },
+  { value: "won", label: "Won", cls: "bg-good-soft text-good" },
+  { value: "lost", label: "Lost", cls: "bg-warn-soft text-warn" },
+  { value: "done", label: "Completed", cls: "bg-done-soft text-muted" },
 ] as const;
 
 export const statusOf = (v: string) => STATUSES.find((s) => s.value === v) ?? STATUSES[0];

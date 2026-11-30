@@ -20,7 +20,7 @@ export const Page = ({ children }: { children: React.ReactNode }) => (
 
 export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-dashed border-line bg-white px-6 py-12 text-center">
+    <div className="rounded-lg border border-dashed border-line bg-surface px-6 py-12 text-center">
       <p className="font-semibold">{title}</p>
       {children && <div className="mt-3 text-sm text-muted">{children}</div>}
     </div>
@@ -49,7 +49,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-navy/45 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={title}
-        className={`max-h-[90vh] w-full overflow-y-auto rounded-xl bg-white p-6 shadow-2xl ${wide ? "max-w-2xl" : "max-w-md"}`}>
+        className={`max-h-[90vh] w-full overflow-y-auto rounded-xl bg-surface p-6 shadow-2xl ${wide ? "max-w-2xl" : "max-w-md"}`}>
         <h2 className="mb-4 text-lg font-bold">{title}</h2>
         {children}
       </div>

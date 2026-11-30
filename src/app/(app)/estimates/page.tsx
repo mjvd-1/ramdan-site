@@ -91,7 +91,7 @@ export default function EstimatesPage() {
                 const s = statusOf(r.status);
                 return (
                   <tr key={r.id} className="hover:bg-soft/60">
-                    <td className="td font-semibold"><Link href={`/estimates/${r.id}`} className="text-navy hover:underline">{r.name}</Link></td>
+                    <td className="td font-semibold"><Link href={`/estimates/${r.id}`} className="text-accent hover:underline">{r.name}</Link></td>
                     <td className="td">{r.owners?.name ?? ""}</td>
                     <td className="td">{r.location ?? ""}</td>
                     <td className="td"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${s.cls}`}>{s.label}</span></td>

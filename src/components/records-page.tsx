@@ -23,7 +23,7 @@ export type Field = {
 type Row = Record<string, unknown> & { id: string };
 
 export default function RecordsPage({
-  table, title, lead, noun, fields, orderBy = "name", uniqueKey, makeKey, extraFilter,
+  table, title, lead, noun, fields, orderBy = "name", uniqueKey, makeKey, extraFilter, centerColumns = false,
 }: {
   table: string;
   title: string;
@@ -35,6 +35,8 @@ export default function RecordsPage({
   uniqueKey?: string;
   makeKey?: (row: Record<string, unknown>) => string;
   extraFilter?: React.ReactNode;
+  /** center every column except the first (name) one */
+  centerColumns?: boolean;
 }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [query, setQuery] = useState("");
@@ -134,6 +136,8 @@ export default function RecordsPage({
   }
 
   const tableFields = fields.filter((f) => f.inTable);
+  const align = (f: Field, i: number) =>
+    centerColumns && i > 0 ? "text-center" : f.type === "money" || f.type === "number" ? "text-right" : "";
 
   return (
     <Page>
@@ -161,12 +165,12 @@ export default function RecordsPage({
       ) : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr>{tableFields.map((f) => <th key={f.key} className={`th ${f.type === "money" || f.type === "number" ? "text-right" : ""}`}>{f.label}</th>)}<th className="th" /></tr></thead>
+            <thead><tr>{tableFields.map((f, i) => <th key={f.key} className={`th ${align(f, i)}`}>{f.label}</th>)}<th className="th" /></tr></thead>
             <tbody>
               {shown.map((r) => (
                 <tr key={r.id} className="hover:bg-soft/60">
                   {tableFields.map((f, i) => (
-                    <td key={f.key} className={`td ${f.type === "money" || f.type === "number" ? "num" : ""} ${i === 0 ? "font-semibold" : ""}`}>{display(f, r[f.key])}</td>
+                    <td key={f.key} className={`td tabular-nums ${align(f, i)} ${i === 0 ? "font-semibold" : ""}`}>{display(f, r[f.key])}</td>
                   ))}
                   <td className="td whitespace-nowrap text-right">
                     <button className="btn btn-quiet px-2" onClick={() => setEditing({ ...r })} aria-label={`Edit ${String(r.name)}`}><Pencil size={15} /></button>

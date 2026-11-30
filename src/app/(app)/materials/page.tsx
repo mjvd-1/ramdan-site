@@ -23,6 +23,7 @@ export default function MaterialsPage() {
       uniqueKey="code"
       makeKey={makeCode}
       orderBy="name"
+      centerColumns
       fields={[
         { key: "name", label: "Name", required: true, inTable: true, aliases: ["material", "material name", "description", "item"] },
         { key: "unit", label: "Unit", required: true, inTable: true, aliases: ["uom", "unit of measure"] },

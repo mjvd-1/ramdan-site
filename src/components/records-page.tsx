@@ -11,7 +11,11 @@ import { Empty, Loading, Modal, Page, PageHeader, useConfirm } from "@/component
 export type Field = {
   key: string;
   label: string;
-  type?: "text" | "email" | "tel" | "textarea" | "number" | "money" | "select";
+  type?: "text" | "email" | "tel" | "textarea" | "number" | "money" | "select" | "choice";
+  /** for "choice": the list to pick from. Default: every different value already in this column. */
+  choices?: (rows: Record<string, unknown>[], editing: Record<string, unknown>) => string[];
+  /** for "choice": label of the empty option (default "None") */
+  emptyLabel?: string;
   required?: boolean;
   inTable?: boolean;
   options?: { value: string; label: string }[];
@@ -195,6 +199,9 @@ export default function RecordsPage({
                   <label htmlFor={id} className="label">{f.label}{f.required && " *"}</label>
                   {f.type === "textarea" ? (
                     <textarea id={id} rows={3} className="input" value={String(val)} onChange={(e) => set(e.target.value)} />
+                  ) : f.type === "choice" ? (
+                    <ChoiceInput id={id} value={String(val)} onChange={set} emptyLabel={f.emptyLabel ?? "None"}
+                      options={f.choices ? f.choices(rows ?? [], editing) : distinct(rows ?? [], f.key)} />
                   ) : f.type === "select" ? (
                     <select id={id} className="input" value={String(val)} onChange={(e) => set(e.target.value || null)}>
                       <option value="">None</option>
@@ -221,3 +228,33 @@ export default function RecordsPage({
 }
 
 export const makeCode = (r: Record<string, unknown>) => slug(String(r.name ?? ""));
+
+const distinct = (rows: Record<string, unknown>[], key: string) =>
+  [...new Set(rows.map((r) => String(r[key] ?? "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+const NEW = "__new__";
+
+/** Dropdown of existing values, with "+ Add new…" that switches to a text box. */
+function ChoiceInput({ id, value, options, onChange, emptyLabel }: {
+  id: string; value: string; options: string[]; onChange: (v: string) => void; emptyLabel: string;
+}) {
+  const [typing, setTyping] = useState(() => value !== "" && !options.includes(value));
+  if (typing) {
+    return (
+      <div className="flex gap-2">
+        <input id={id} className="input" value={value} autoFocus placeholder="Type a new value" onChange={(e) => onChange(e.target.value)} />
+        <button type="button" className="btn shrink-0 px-2.5 text-xs" onClick={() => { setTyping(false); if (!options.includes(value)) onChange(""); }}>
+          Pick from list
+        </button>
+      </div>
+    );
+  }
+  return (
+    <select id={id} className="input" value={value}
+      onChange={(e) => { if (e.target.value === NEW) { setTyping(true); onChange(""); } else onChange(e.target.value); }}>
+      <option value="">{emptyLabel}</option>
+      {options.map((o) => <option key={o} value={o}>{o}</option>)}
+      <option value={NEW}>+ Add new…</option>
+    </select>
+  );
+}

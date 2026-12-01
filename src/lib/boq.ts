@@ -14,6 +14,8 @@ export type Material = {
   offers?: Offer[];
   /** supplier whose price this estimate uses ("" = main price) */
   supplierName?: string;
+  /** labor as a % of this material's cost (Material database); empty = use the estimate's % */
+  laborPct?: number | null;
 };
 export type PriceBook = Record<string, Material>;
 
@@ -257,14 +259,20 @@ export const laborPct = (d: ProjectData, cat: string) => {
   return own === undefined || own === null || Number.isNaN(own) ? num(d.labor?.pct) : num(own);
 };
 
+/** Labor % for one material: its own Labor % from the Material database, else the estimate's section %. */
+export const materialLaborPct = (code: string, book: PriceBook, d: ProjectData, cat: string) => {
+  const own = book[code]?.laborPct;
+  return own === undefined || own === null || Number.isNaN(Number(own)) ? laborPct(d, cat) : Number(own);
+};
+
 /**
- * Labor per unit actually used. In percentage mode it is the item's material cost per unit × the section's %;
- * labor-only items (no materials) keep their per-unit rate. Pass the price book to apply percentage mode.
+ * Labor per unit actually used. In percentage mode it is the sum, over the item's materials, of
+ * (amount per unit × price × that material's labor %). Labor-only items (no materials) keep their
+ * per-unit rate. Pass the price book to apply percentage mode.
  */
 export function labRate(item: WorkItem, d: ProjectData, book?: PriceBook): number {
-  if (book && d.labor?.mode === "percent") {
-    const mat = unitMat(item, book);
-    if (mat > 0) return (mat * laborPct(d, item.cat)) / 100;
+  if (book && d.labor?.mode === "percent" && unitMat(item, book) > 0) {
+    return Object.entries(item.m).reduce((t, [code, f]) => t + (f * priceOf(code, book) * materialLaborPct(code, book, d, item.cat)) / 100, 0);
   }
   return baseLabRate(item, d);
 }

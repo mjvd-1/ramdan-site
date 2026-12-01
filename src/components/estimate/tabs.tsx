@@ -561,7 +561,7 @@ export function RatesTab({ data, book, update, summary }: Props) {
         <p className="mb-3 text-sm text-muted">Applies to this estimate only: every tab, the BOQ, the quotation and Excel follow it.</p>
         <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Labor pricing">
           {([["rates", "Per-unit rates", "A fixed peso amount per m³, m², kg or piece, set in the table below."],
-             ["percent", "Percentage of materials", "Labor = the item's material cost × your percentage."]] as const).map(([mode, label, hint]) => (
+             ["percent", "Percentage of materials", "Labor = each material's cost × its Labor % (from the Material database)."]] as const).map(([mode, label, hint]) => (
             <label key={mode} className={`flex cursor-pointer gap-2.5 rounded-md border p-3 ${data.labor.mode === mode ? "border-accent bg-navy-soft" : "border-line"}`}>
               <input type="radio" name="labor-mode" className="mt-1 accent-[var(--color-accent)]" checked={data.labor.mode === mode} onChange={() => setLabor({ mode })} />
               <span><b className="block">{label}</b><span className="text-sm text-muted">{hint}</span></span>
@@ -572,14 +572,17 @@ export function RatesTab({ data, book, update, summary }: Props) {
         {pct && (
           <div className="mt-4">
             <div className="mb-3 flex flex-wrap items-end gap-3">
-              <label className="text-xs font-bold text-muted">Labor for all sections (%)
+              <label className="text-xs font-bold text-muted">Default labor % (all sections)
                 <NumIn id="labor-pct" align="left" className="mt-1 w-32" value={data.labor.pct} onChange={(v) => setLabor({ pct: num(v) })} />
               </label>
-              <p className="pb-2 text-sm text-muted">Leave a section blank to use this. Typical range: 30–50%.</p>
+              <p className="max-w-[60ch] pb-2 text-sm text-muted">
+                Each material uses its own <b>Labor %</b> from the <Link href="/materials" className="font-semibold text-accent underline">Material database</Link>.
+                Materials without one use the section&apos;s % below, or this default.
+              </p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
-                <thead><tr><th className="th">Section</th><th className="th w-[150px] text-right">Own % (optional)</th><th className="th w-[150px] text-right">Materials</th><th className="th w-[150px] text-right">Labor</th></tr></thead>
+                <thead><tr><th className="th">Section</th><th className="th w-[150px] text-right">Section % (optional)</th><th className="th w-[150px] text-right">Materials</th><th className="th w-[150px] text-right">Labor</th></tr></thead>
                 <tbody>
                   {CATS.map(([c, n]) => {
                     const t = summary.cats[c];
@@ -623,8 +626,8 @@ export function RatesTab({ data, book, update, summary }: Props) {
                 <tr key={it.id} className={changed ? "bg-changed" : ""}>
                   <td className="td">{it.name}</td><td className="td">{it.unit}</td>
                   <td className="td"><NumIn id={`rate-${it.id}-lab`} label={`Labor for ${it.name}`} className={`ml-auto w-[130px] ${fromPct ? "opacity-50" : ""}`} value={labRate(it, data)} onChange={(v) => set(it.id, "lab", v)} /></td>
-                  {pct && <td className="td num" title={fromPct ? `${laborPct(data, it.cat)}% of materials` : "No materials: uses the rate"}>
-                    {money(used)}<span className="block text-[11px] text-muted">{fromPct ? `${laborPct(data, it.cat)}% of ${money(unitMat(it, book))}` : "rate kept"}</span></td>}
+                  {pct && <td className="td num" title={fromPct ? "Sum of each material's cost × its labor %" : "No materials: uses the rate"}>
+                    {money(used)}<span className="block text-[11px] text-muted">{fromPct ? `${fx((used / unitMat(it, book)) * 100, 1)}% of ${money(unitMat(it, book))}` : "rate kept"}</span></td>}
                   <td className="td"><NumIn id={`rate-${it.id}-eq`} label={`Equipment for ${it.name}`} className="ml-auto w-[130px]" value={eqRate(it, data)} onChange={(v) => set(it.id, "eq", v)} /></td>
                   <td className="td text-right">{changed && <button className="btn btn-quiet px-2" title="Back to default" aria-label={`Reset ${it.name}`} onClick={() => reset(it.id)}><RotateCcw size={15} /></button>}</td>
                 </tr>

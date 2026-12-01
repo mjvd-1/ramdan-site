@@ -11,7 +11,7 @@ import { Empty, Loading, Modal, Page, PageHeader, useConfirm } from "@/component
 export type Field = {
   key: string;
   label: string;
-  type?: "text" | "email" | "tel" | "textarea" | "number" | "money" | "select" | "choice";
+  type?: "text" | "email" | "tel" | "textarea" | "number" | "money" | "percent" | "select" | "choice";
   /** for "choice": the list to pick from. Default: every different value already in this column. */
   choices?: (rows: Record<string, unknown>[], editing: Record<string, unknown>) => string[];
   /** for "choice": label of the empty option (default "None") */
@@ -79,6 +79,7 @@ export default function RecordsPage({
   function display(f: Field, v: unknown) {
     if (v === null || v === undefined || v === "") return "";
     if (f.type === "money") return money(Number(v));
+    if (f.type === "percent") return `${Number(v).toLocaleString("en-PH", { maximumFractionDigits: 2 })}%`;
     if (f.type === "select") return f.options?.find((o) => o.value === v)?.label ?? "";
     return String(v);
   }
@@ -88,7 +89,7 @@ export default function RecordsPage({
     for (const f of fields) {
       let v = input[f.key];
       if (typeof v === "string") v = v.trim();
-      if (f.type === "number" || f.type === "money") v = v === "" || v == null ? (f.required ? 0 : null) : Number(String(v).replace(/[₱,\s]/g, ""));
+      if (f.type === "number" || f.type === "money" || f.type === "percent") v = v === "" || v == null ? (f.required ? 0 : null) : Number(String(v).replace(/[₱,%\s]/g, ""));
       else if (v === "") v = null;
       out[f.key] = v;
     }
@@ -154,7 +155,7 @@ export default function RecordsPage({
 
   const tableFields = fields.filter((f) => f.inTable);
   const align = (f: Field, i: number) =>
-    centerColumns && i > 0 ? "text-center" : f.type === "money" || f.type === "number" ? "text-right" : "";
+    centerColumns && i > 0 ? "text-center" : f.type === "money" || f.type === "number" || f.type === "percent" ? "text-right" : "";
 
   return (
     <Page>
@@ -234,8 +235,8 @@ export default function RecordsPage({
                     </select>
                   ) : (
                     <input id={id} className="input" value={String(val)} onChange={(e) => set(e.target.value)}
-                      type={f.type === "money" || f.type === "number" ? "number" : f.type ?? "text"}
-                      step="any" min={f.type === "money" ? 0 : undefined} inputMode={f.type === "money" || f.type === "number" ? "decimal" : undefined} />
+                      type={f.type === "money" || f.type === "number" || f.type === "percent" ? "number" : f.type ?? "text"}
+                      step="any" min={f.type === "money" || f.type === "percent" ? 0 : undefined} inputMode={f.type === "money" || f.type === "number" || f.type === "percent" ? "decimal" : undefined} />
                   )}
                   {f.help && <p className="mt-1 text-xs text-muted">{f.help}</p>}
                 </div>

@@ -12,6 +12,8 @@ import { Empty } from "@/components/ui";
 import type { TabId, Update } from "./editor";
 import CustomItemModal from "./custom-item";
 import FootingCalc from "./footing-calc";
+import CalcModal from "./calc-modal";
+import { CALCS, CALC_ROWS, newCalc, type Calc } from "@/lib/calcs";
 
 type Props = {
   data: ProjectData; book: PriceBook; update: Update; summary: Summary;
@@ -35,6 +37,21 @@ function NoQuantities({ setTab }: { setTab: (t: TabId) => void }) {
 export function EstimateTab({ data, book, update, summary, confirm, focusItem, clearFocus }: Props & { focusItem: string | null; clearFocus: () => void }) {
   const [adding, setAdding] = useState<{ cat: string; item?: CustomItem } | null>(null);
   const [footCalc, setFootCalc] = useState<{ footing?: Footing } | null>(null);
+  const [calcOpen, setCalcOpen] = useState<{ calc: Calc; isNew: boolean } | null>(null);
+
+  const saveCalc = (c: Calc) => {
+    update((d) => {
+      const list = d.calcs ?? [];
+      return { ...d, calcs: list.some((x) => x.id === c.id) ? list.map((x) => (x.id === c.id ? c : x)) : [...list, c] };
+    });
+    setCalcOpen(null);
+  };
+  const deleteCalc = async (id: string) => {
+    const c = data.calcs?.find((x) => x.id === id);
+    if (!(await confirm(`Delete ${c ? `${CALCS[c.kind].noun.toLowerCase()} ${c.mark}` : "this item"} and all its quantities? You can undo this.`, "Delete"))) return;
+    update((d) => ({ ...d, calcs: (d.calcs ?? []).filter((x) => x.id !== id) }));
+    setCalcOpen(null);
+  };
 
   const saveFooting = (f: Footing) => {
     update((d) => {
@@ -105,13 +122,14 @@ export function EstimateTab({ data, book, update, summary, confirm, focusItem, c
                 const mats = Object.keys(it.m).length;
                 if (it.derived) {
                   const ft = data.footings?.find((x) => x.id === it.derived);
+                  const cc = data.calcs?.find((x) => x.id === it.derived);
                   return (
                     <tr key={it.id} id={`row-${it.id}`} className="border-b border-soft bg-navy-soft/40">
                       <td className="px-2 py-2">
                         <b className="block text-accent">{it.name}</b>
                         <small className="text-muted"><span className="mr-1 rounded bg-navy px-1.5 py-px text-[10px] font-bold tracking-wide text-white uppercase">Calculated</span>{it.alias}</small>
                       </td>
-                      <td className="px-2 py-2 text-xs text-muted">From the footing calculator. Open ✏️ to change sizes or scope.</td>
+                      <td className="px-2 py-2 text-xs text-muted">From the {cc ? CALCS[cc.kind].title.toLowerCase() : "footing"} calculator. Open ✏️ to change sizes or scope.</td>
                       <td className="num px-2 whitespace-nowrap">{fx(l.q)} {it.unit}</td>
                       <td className="num px-2 whitespace-nowrap text-muted">{money(unitMat(it, book) + labRate(it, data) + eqRate(it, data))}</td>
                       <td className="num px-2 font-bold whitespace-nowrap">{money(l.total)}</td>
@@ -119,6 +137,10 @@ export function EstimateTab({ data, book, update, summary, confirm, focusItem, c
                         {ft && <>
                           <button className="btn btn-quiet px-1.5" title="Open footing calculator" aria-label={`Edit footing ${ft.mark}`} onClick={() => setFootCalc({ footing: ft })}><Pencil size={15} /></button>
                           <button className="btn btn-danger px-1.5" title="Delete footing" aria-label={`Delete footing ${ft.mark}`} onClick={() => deleteFooting(ft.id)}><Trash2 size={15} /></button>
+                        </>}
+                        {cc && <>
+                          <button className="btn btn-quiet px-1.5" title="Open calculator" aria-label={`Edit ${cc.mark}`} onClick={() => setCalcOpen({ calc: cc, isNew: false })}><Pencil size={15} /></button>
+                          <button className="btn btn-danger px-1.5" title="Delete" aria-label={`Delete ${cc.mark}`} onClick={() => deleteCalc(cc.id)}><Trash2 size={15} /></button>
                         </>}
                       </td>
                     </tr>
@@ -133,6 +155,12 @@ export function EstimateTab({ data, book, update, summary, confirm, focusItem, c
                         : <small className="text-muted italic">{it.alias}</small>}
                       {it.id === "footing" && (
                         <button className="btn mt-1.5 px-2 py-1 text-xs" onClick={() => setFootCalc({})}>Footing calculator</button>
+                      )}
+                      {CALC_ROWS[it.id] && (
+                        <button className="btn mt-1.5 px-2 py-1 text-xs"
+                          onClick={() => setCalcOpen({ calc: newCalc(CALC_ROWS[it.id].kind, data.calcs ?? [], CALC_ROWS[it.id].preset), isNew: true })}>
+                          {CALCS[CALC_ROWS[it.id].kind].title} calculator
+                        </button>
                       )}
                     </td>
                     <td className="px-2 py-2">
@@ -164,6 +192,10 @@ export function EstimateTab({ data, book, update, summary, confirm, focusItem, c
           <button className="btn mt-3" onClick={() => setAdding({ cat: c })}><Plus size={15} /> Add item to {n}</button>
         </section>
       ))}
+      {calcOpen && (
+        <CalcModal calc={calcOpen.calc} isNew={calcOpen.isNew} data={data} book={book} onSave={saveCalc}
+          onDelete={deleteCalc} onClose={() => setCalcOpen(null)} />
+      )}
       {footCalc && (
         <FootingCalc footing={footCalc.footing} data={data} book={book} onSave={saveFooting}
           onDelete={deleteFooting} onClose={() => setFootCalc(null)} />

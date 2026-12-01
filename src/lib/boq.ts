@@ -1,6 +1,9 @@
 // BOQ engine: work items, their material recipes, and every calculation.
 // Material prices come from the Material database (table "materials", matched by code).
 
+import { calcItems, type Calc } from "./calcs";
+export type { Calc } from "./calcs";
+
 /** One supplier's price for a material. */
 export type Offer = { id: string; supplier_id: string; supplier: string; price: number };
 export type Material = {
@@ -137,6 +140,8 @@ export type ProjectData = {
   remarks: Record<string, string>;
   /** footings worked out with the footing calculator */
   footings: Footing[];
+  /** columns, beams, slabs, walls, tiles, roofs and stairs worked out with calculators */
+  calcs: Calc[];
   /** material code → chosen offer id; missing or "" means the main price */
   supplierPick: Record<string, string>;
   crew: CrewRow[];
@@ -153,6 +158,7 @@ export function newProjectData(): ProjectData {
     custom: [],
     remarks: {},
     footings: [],
+    calcs: [],
     supplierPick: {},
     crew: [
       { role: "Foreman", count: 1, rate: 1200 },
@@ -190,6 +196,7 @@ export function itemsOf(d: ProjectData): WorkItem[] {
     ...ITEMS,
     ...(d.custom ?? []).map((c): WorkItem => ({ ...c, alias: c.alias ?? "", custom: true })),
     ...footingItems(d),
+    ...calcItems(d),
   ];
 }
 
@@ -368,6 +375,20 @@ export function newFooting(n = 1): Footing {
     scope: { concrete: true, concreteEq: true, rebar: true, rebarEq: true, forms: true, formsEq: true, excav: false, backfill: false, bedding: false },
   };
 }
+
+/** Cutting-list row for `count` bars cut at `cut` m from 6 m stock (splicing bars longer than 6 m with a 40-diameter lap). */
+export function cutRow(label: string, bar: number, each: number, pcs: number, cut: number): CutRow {
+  const S = FOOTING_RATES.stock, db = bar / 1000, lap = 40 * db;
+  const count = Math.max(each, 0) * Math.max(pcs, 0);
+  let perStock = 0, buy = 0;
+  if (count > 0 && cut > 0 && cut <= S) { perStock = Math.floor(S / cut + 1e-9); buy = Math.ceil(count / perStock); }
+  else if (count > 0 && cut > 0) buy = count * Math.ceil((cut - lap) / (S - lap));
+  return { label, bar, each, count, cut, perStock, buy, kg: count * cut * kgPerM(bar) };
+}
+
+/** Bars that fit across a width at a spacing, inside the cover on both sides. */
+export const barsAcross = (span: number, coverM: number, spacingMm: number) =>
+  span - 2 * coverM > 0 ? Math.floor((span - 2 * coverM) / (Math.max(spacingMm, 1) / 1000) + 1e-9) + 1 : 0;
 
 export type CutRow = {
   label: string; bar: number;

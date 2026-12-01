@@ -318,7 +318,7 @@ function Drawing({ f, view }: { f: Footing; view: "top" | "side" }) {
   );
 }
 
-function Dim({ x1, y1, x2, y2, text, color, vertical }: { x1: number; y1: number; x2: number; y2: number; text: string; color: string; vertical?: boolean }) {
+export function Dim({ x1, y1, x2, y2, text, color, vertical }: { x1: number; y1: number; x2: number; y2: number; text: string; color: string; vertical?: boolean }) {
   const t = 5;
   return (
     <g stroke={color} fill={color} fontSize={12}>

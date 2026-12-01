@@ -157,3 +157,6 @@ alter table public.material_prices enable row level security;
 drop policy if exists "team can do everything" on public.material_prices;
 create policy "team can do everything" on public.material_prices
   for all to authenticated using (true) with check (true);
+
+-- What each supplier supplies (also in 003_supplier_category.sql)
+alter table public.suppliers add column if not exists category text;

@@ -136,7 +136,7 @@ export default function RecordsPage({
       .filter((r) => r[map.name])
       .map((r) => clean(Object.fromEntries(Object.entries(map).map(([k, h]) => [k, r[h]]))))
       .map((b) => { for (const f of fields) if (f.type === "select") delete b[f.key]; return b; });
-    if (!(await confirm(`Import ${bodies.length} ${bodies.length === 1 ? noun.toLowerCase() : title.toLowerCase()} from "${file.name}"? Columns matched: ${Object.values(map).join(", ")}.${uniqueKey ? ` Rows with the same ${uniqueKey} as an existing one will update it.` : ""}`, "Import"))) return;
+    if (!(await confirm(`Import ${bodies.length} ${noun.toLowerCase()}${bodies.length === 1 ? "" : "s"} from "${file.name}"? Columns matched: ${Object.values(map).join(", ")}.${uniqueKey ? ` Rows with the same ${uniqueKey} as an existing one will update it.` : ""}`, "Import"))) return;
     const q = supabase().from(table);
     const { error } = uniqueKey ? await q.upsert(bodies, { onConflict: uniqueKey }) : await q.insert(bodies);
     if (error) return toast.error(errorText(error));
@@ -173,7 +173,7 @@ export default function RecordsPage({
       </div>
 
       {!rows ? <Loading /> : !rows.length ? (
-        <Empty title={`No ${title.toLowerCase()} yet`}>
+        <Empty title={`No ${noun.toLowerCase()}s yet`}>
           <p>Add one with the button above, or bring in a list with <b>Import CSV</b>.</p>
         </Empty>
       ) : (

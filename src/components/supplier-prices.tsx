@@ -129,7 +129,7 @@ export default function SupplierPrices({ material, suppliers, onClose, onChanged
           </div>
 
           {suppliers.length === 0 ? (
-            <p className="mt-4 text-sm text-muted">Add suppliers first on the <Link href="/suppliers" className="font-semibold text-accent underline">Suppliers</Link> page.</p>
+            <p className="mt-4 text-sm text-muted">Add suppliers first on the <Link href="/suppliers" className="font-semibold text-accent underline">Supplier Database</Link>.</p>
           ) : free.length === 0 ? (
             <p className="mt-4 text-sm text-muted">Every supplier already has a price for this material.</p>
           ) : (

@@ -80,7 +80,7 @@ export default function DashboardPage() {
 
         <section className="space-y-3">
           <Shortcut href="/materials" icon={<Boxes size={20} />} label="Material database" value={`${stats.materials} materials`} />
-          <Shortcut href="/suppliers" icon={<Truck size={20} />} label="Suppliers" value={`${stats.suppliers} suppliers`} />
+          <Shortcut href="/suppliers" icon={<Truck size={20} />} label="Supplier Database" value={`${stats.suppliers} suppliers`} />
           <Shortcut href="/owners" icon={<Users size={20} />} label="Owners" value={`${stats.owners} owners`} />
         </section>
       </div>

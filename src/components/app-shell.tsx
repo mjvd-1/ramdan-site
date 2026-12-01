@@ -11,7 +11,7 @@ const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/estimates", label: "BOQ Estimates", icon: Calculator },
   { href: "/materials", label: "Material database", icon: Boxes },
-  { href: "/suppliers", label: "Suppliers", icon: Truck },
+  { href: "/suppliers", label: "Supplier Database", icon: Truck },
   { href: "/owners", label: "Owners", icon: Users },
 ];
 

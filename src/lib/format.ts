@@ -12,5 +12,7 @@ export function errorText(e: unknown): string {
   if (/Failed to fetch|NetworkError/i.test(msg)) return "Could not reach the database. Check your internet connection.";
   if (/JWT|not authenticated|permission denied|row-level security/i.test(msg)) return "Your login has expired. Sign in again.";
   if (/duplicate key.*code/i.test(msg)) return "That code is already used by another material.";
+  const col = msg.match(/Could not find the '(\w+)' column of '(\w+)'/);
+  if (col) return `The database is missing the "${col[1]}" column on ${col[2]}. Run the latest update file from the supabase folder in Supabase → SQL Editor.`;
   return msg;
 }

@@ -19,9 +19,11 @@ type Props = {
   setTab: (t: TabId) => void;
 };
 
-const NumIn = ({ id, value, onChange, className = "", placeholder, label }: { id: string; value: string | number; onChange: (v: string) => void; className?: string; placeholder?: string; label?: string }) => (
+const NumIn = ({ id, value, onChange, className = "", placeholder, label, align = "right" }: {
+  id: string; value: string | number; onChange: (v: string) => void; className?: string; placeholder?: string; label?: string; align?: "left" | "right";
+}) => (
   <input id={id} type="number" inputMode="decimal" min={0} step="any" aria-label={label}
-    className={`input text-right tabular-nums ${className}`} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    className={`input block tabular-nums ${align === "right" ? "text-right" : "text-left"} ${className}`} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
 );
 
 function NoQuantities({ setTab }: { setTab: (t: TabId) => void }) {
@@ -261,13 +263,13 @@ export function ManpowerTab({ data, update, summary }: Props) {
         <div className="mb-2 flex items-center justify-between"><h2 className="text-lg font-bold">Crew</h2>
           <button className="btn" onClick={() => update((d) => ({ ...d, crew: [...d.crew, { role: "New role", count: 1, rate: 650 }] }))}><Plus size={15} /> Add role</button></div>
         <table className="w-full min-w-[560px] text-sm">
-          <thead><tr><th className="th">Role</th><th className="th text-right">Headcount</th><th className="th text-right">Day rate (₱)</th><th className="th text-right">Per day</th><th className="th" /></tr></thead>
+          <thead><tr><th className="th">Role</th><th className="th w-[130px] text-right">Headcount</th><th className="th w-[160px] text-right">Day rate (₱)</th><th className="th w-[150px] text-right">Per day</th><th className="th w-[48px]" /></tr></thead>
           <tbody>
             {data.crew.map((c, i) => (
               <tr key={i}>
                 <td className="td"><input className="input" aria-label="Role" value={c.role} onChange={(e) => setCrew(i, "role", e.target.value)} /></td>
-                <td className="td"><NumIn id={`crew-${i}-count`} label="Headcount" className="ml-auto max-w-[110px]" value={c.count} onChange={(v) => setCrew(i, "count", v)} /></td>
-                <td className="td"><NumIn id={`crew-${i}-rate`} label="Day rate" className="ml-auto max-w-[130px]" value={c.rate} onChange={(v) => setCrew(i, "rate", v)} /></td>
+                <td className="td"><NumIn id={`crew-${i}-count`} label="Headcount" className="ml-auto w-[100px]" value={c.count} onChange={(v) => setCrew(i, "count", v)} /></td>
+                <td className="td"><NumIn id={`crew-${i}-rate`} label="Day rate" className="ml-auto w-[130px]" value={c.rate} onChange={(v) => setCrew(i, "rate", v)} /></td>
                 <td className="td num">{money(num(c.count) * num(c.rate))}</td>
                 <td className="td text-right"><button className="btn btn-quiet px-2" aria-label="Remove role" onClick={() => update((d) => ({ ...d, crew: d.crew.filter((_, j) => j !== i) }))}><X size={16} /></button></td>
               </tr>
@@ -319,14 +321,14 @@ export function ElectricalTab({ data, update }: Props) {
           <label className="flex items-center gap-2 font-semibold text-muted">VA per outlet <NumIn id="outletVA" className="w-24" value={data.outletVA} onChange={(v) => update((d) => ({ ...d, outletVA: num(v) }))} /></label>
         </div>
         <table className="w-full min-w-[560px] text-sm">
-          <thead><tr><th className="th">Load</th><th className="th text-right">VA each</th><th className="th text-right">Qty</th><th className="th text-right">Total VA</th><th className="th" /></tr></thead>
+          <thead><tr><th className="th">Load</th><th className="th w-[140px] text-right">VA each</th><th className="th w-[110px] text-right">Qty</th><th className="th w-[130px] text-right">Total VA</th><th className="th w-[48px]" /></tr></thead>
           <tbody>
             {e.rows.slice(0, 2).map((r) => <tr key={r[0]}><td className="td">{r[0]}</td><td className="td" /><td className="td" /><td className="td num">{fx(r[3], 0)}</td><td className="td" /></tr>)}
             {data.loads.map((l, i) => (
               <tr key={i}>
                 <td className="td"><input className="input" aria-label="Appliance" value={l.name} onChange={(ev) => setLoad(i, "name", ev.target.value)} /></td>
-                <td className="td"><NumIn id={`load-${i}-va`} label="VA each" className="ml-auto max-w-[110px]" value={l.va} onChange={(v) => setLoad(i, "va", v)} /></td>
-                <td className="td"><NumIn id={`load-${i}-qty`} label="Quantity" className="ml-auto max-w-[90px]" value={l.qty} onChange={(v) => setLoad(i, "qty", v)} /></td>
+                <td className="td"><NumIn id={`load-${i}-va`} label="VA each" className="ml-auto w-[110px]" value={l.va} onChange={(v) => setLoad(i, "va", v)} /></td>
+                <td className="td"><NumIn id={`load-${i}-qty`} label="Quantity" className="ml-auto w-[90px]" value={l.qty} onChange={(v) => setLoad(i, "qty", v)} /></td>
                 <td className="td num">{fx(num(l.va) * num(l.qty), 0)}</td>
                 <td className="td text-right"><button className="btn btn-quiet px-2" aria-label="Remove appliance" onClick={() => update((d) => ({ ...d, loads: d.loads.filter((_, j) => j !== i) }))}><X size={16} /></button></td>
               </tr>
@@ -355,9 +357,9 @@ export function QuoteTab({ data, book, update, summary, meta }: Props) {
       <div className="no-print card p-4">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <label className="text-xs font-bold text-muted">Prepared by<input className="input mt-1" value={q.preparedBy} placeholder="Your name" onChange={(e) => setQ("preparedBy", e.target.value)} /></label>
-          <label className="text-xs font-bold text-muted">Contingency (%)<NumIn id="q-cont" className="mt-1 text-left" value={q.contingency} onChange={(v) => setQ("contingency", num(v))} /></label>
-          <label className="text-xs font-bold text-muted">Overhead and profit (%)<NumIn id="q-markup" className="mt-1 text-left" value={q.markup} onChange={(v) => setQ("markup", num(v))} /></label>
-          <label className="text-xs font-bold text-muted">Valid for (days)<NumIn id="q-valid" className="mt-1 text-left" value={q.validity} onChange={(v) => setQ("validity", num(v))} /></label>
+          <label className="text-xs font-bold text-muted">Contingency (%)<NumIn id="q-cont" align="left" className="mt-1" value={q.contingency} onChange={(v) => setQ("contingency", num(v))} /></label>
+          <label className="text-xs font-bold text-muted">Overhead and profit (%)<NumIn id="q-markup" align="left" className="mt-1" value={q.markup} onChange={(v) => setQ("markup", num(v))} /></label>
+          <label className="text-xs font-bold text-muted">Valid for (days)<NumIn id="q-valid" align="left" className="mt-1" value={q.validity} onChange={(v) => setQ("validity", num(v))} /></label>
           <label className="flex items-center gap-2 self-end pb-2 text-sm font-semibold"><input type="checkbox" checked={q.vat} onChange={(e) => setQ("vat", e.target.checked)} className="h-4 w-4 accent-navy" /> Add 12% VAT</label>
           <label className="text-xs font-bold text-muted sm:col-span-2 lg:col-span-3">Notes and terms<textarea className="input mt-1" rows={3} value={q.notes} onChange={(e) => setQ("notes", e.target.value)} /></label>
         </div>
@@ -411,15 +413,15 @@ export function RatesTab({ data, update }: Props) {
         Items you added yourself keep their labor and equipment cost in their own window (✏️ on the Estimate tab).
       </p>
       <table className="w-full min-w-[620px] text-sm">
-        <thead><tr><th className="th">Item</th><th className="th">Unit</th><th className="th text-right">Labor (₱)</th><th className="th text-right">Equipment (₱)</th><th className="th" /></tr></thead>
+        <thead><tr><th className="th">Item</th><th className="th w-[90px]">Unit</th><th className="th w-[160px] text-right">Labor (₱)</th><th className="th w-[160px] text-right">Equipment (₱)</th><th className="th w-[48px]" /></tr></thead>
         <tbody>
           {ITEMS.map((it) => {
             const changed = data.rates[it.id] && (labRate(it, data) !== ITEM[it.id].lab || eqRate(it, data) !== ITEM[it.id].eq);
             return (
               <tr key={it.id} className={changed ? "bg-changed" : ""}>
                 <td className="td">{it.name}</td><td className="td">{it.unit}</td>
-                <td className="td"><NumIn id={`rate-${it.id}-lab`} label={`Labor for ${it.name}`} className="ml-auto max-w-[130px]" value={labRate(it, data)} onChange={(v) => set(it.id, "lab", v)} /></td>
-                <td className="td"><NumIn id={`rate-${it.id}-eq`} label={`Equipment for ${it.name}`} className="ml-auto max-w-[130px]" value={eqRate(it, data)} onChange={(v) => set(it.id, "eq", v)} /></td>
+                <td className="td"><NumIn id={`rate-${it.id}-lab`} label={`Labor for ${it.name}`} className="ml-auto w-[130px]" value={labRate(it, data)} onChange={(v) => set(it.id, "lab", v)} /></td>
+                <td className="td"><NumIn id={`rate-${it.id}-eq`} label={`Equipment for ${it.name}`} className="ml-auto w-[130px]" value={eqRate(it, data)} onChange={(v) => set(it.id, "eq", v)} /></td>
                 <td className="td text-right">{changed && <button className="btn btn-quiet px-2" title="Back to default" aria-label={`Reset ${it.name}`} onClick={() => reset(it.id)}><RotateCcw size={15} /></button>}</td>
               </tr>
             );

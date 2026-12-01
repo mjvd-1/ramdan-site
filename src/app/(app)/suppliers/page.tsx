@@ -1,20 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import RecordsPage from "@/components/records-page";
-import { supabase } from "@/lib/supabase/client";
 
 export default function SuppliersPage() {
-  // Category choices: the categories used in the Material database, plus any already given to suppliers.
-  const [materialCats, setMaterialCats] = useState<string[] | null>(null);
-
-  useEffect(() => {
-    supabase().from("materials").select("category")
-      .then(({ data }) => setMaterialCats((data ?? []).map((m) => String(m.category ?? "").trim()).filter(Boolean)));
-  }, []);
-
-  if (!materialCats) return null;
-
   return (
     <RecordsPage
       table="suppliers"
@@ -27,11 +15,9 @@ export default function SuppliersPage() {
         { key: "phone", label: "Phone", type: "tel", inTable: true, aliases: ["mobile", "contact number", "phone number"] },
         { key: "email", label: "Email", type: "email", inTable: true },
         { key: "address", label: "Address", inTable: true, aliases: ["location"] },
-        { key: "category", label: "Category", type: "choice", emptyLabel: "No category", inTable: true,
+        { key: "category", label: "Category", type: "choice", emptyLabel: "No category", manageable: true, inTable: true,
           aliases: ["supplies", "type", "products", "line"],
-          help: "What they supply, e.g. Steel, Electrical, Aggregates.",
-          choices: (rows) => [...new Set([...materialCats, ...rows.map((r) => String(r.category ?? "").trim())].filter(Boolean))]
-            .sort((a, b) => a.localeCompare(b)) },
+          help: "What they supply, e.g. Steel, Electrical, Aggregates." },
         { key: "notes", label: "Notes", type: "textarea" },
       ]}
     />

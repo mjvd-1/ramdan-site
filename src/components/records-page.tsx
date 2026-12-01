@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Pencil, Plus, Trash2, Upload, Download, Search } from "lucide-react";
+import { Check, Pencil, Plus, Trash2, Upload, Download, Search, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { errorText, money } from "@/lib/format";
 import { downloadFile, parseCsv, slug, toCsv } from "@/lib/csv";
@@ -16,6 +16,8 @@ export type Field = {
   choices?: (rows: Record<string, unknown>[], editing: Record<string, unknown>) => string[];
   /** for "choice": label of the empty option (default "None") */
   emptyLabel?: string;
+  /** for "choice": show "Edit list" to rename or delete values everywhere in this table */
+  manageable?: boolean;
   required?: boolean;
   inTable?: boolean;
   options?: { value: string; label: string }[];
@@ -55,6 +57,7 @@ export default function RecordsPage({
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
   const [saving, setSaving] = useState(false);
+  const [listVersion, setListVersion] = useState(0);
   const [confirmUI, confirm] = useConfirm();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -212,8 +215,18 @@ export default function RecordsPage({
                   {f.type === "textarea" ? (
                     <textarea id={id} rows={3} className="input" value={String(val)} onChange={(e) => set(e.target.value)} />
                   ) : f.type === "choice" ? (
-                    <ChoiceInput id={id} value={String(val)} onChange={set} emptyLabel={f.emptyLabel ?? "None"}
-                      options={f.choices ? f.choices(rows ?? [], editing) : distinct(rows ?? [], f.key)} />
+                    <>
+                      <ChoiceInput key={`${id}-${listVersion}`} id={id} value={String(val)} onChange={set} emptyLabel={f.emptyLabel ?? "None"}
+                        options={f.choices ? f.choices(rows ?? [], editing) : distinct(rows ?? [], f.key)} />
+                      {f.manageable && (
+                        <ListManager table={table} field={f} rows={rows ?? []}
+                          onChanged={(oldValue, newValue) => {
+                            if (String(editing[f.key] ?? "") === oldValue) set(newValue ?? "");
+                            setListVersion((n) => n + 1);
+                            load();
+                          }} />
+                      )}
+                    </>
                   ) : f.type === "select" ? (
                     <select id={id} className="input" value={String(val)} onChange={(e) => set(e.target.value || null)}>
                       <option value="">None</option>
@@ -268,5 +281,101 @@ function ChoiceInput({ id, value, options, onChange, emptyLabel }: {
       {options.map((o) => <option key={o} value={o}>{o}</option>)}
       <option value={NEW}>+ Add new…</option>
     </select>
+  );
+}
+
+/** "Edit list": rename or delete a dropdown value in every row of the table that uses it. */
+function ListManager({ table, field, rows, onChanged }: {
+  table: string; field: Field; rows: Record<string, unknown>[];
+  onChanged: (oldValue: string, newValue: string | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState("");
+  const [asking, setAsking] = useState("");
+
+  const counts = new Map<string, number>();
+  for (const r of rows) {
+    const v = String(r[field.key] ?? "").trim();
+    if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  const values = [...counts.keys()].sort((a, b) => a.localeCompare(b));
+  const what = field.label.toLowerCase();
+
+  async function rename(oldValue: string) {
+    const next = (drafts[oldValue] ?? oldValue).trim();
+    if (!next || next === oldValue) return;
+    setBusy(oldValue);
+    const { error } = await supabase().from(table).update({ [field.key]: next }).eq(field.key, oldValue);
+    setBusy("");
+    if (error) return toast.error(errorText(error));
+    toast.success(counts.has(next) ? `Merged "${oldValue}" into "${next}"` : `Renamed to "${next}"`);
+    setDrafts((d) => { const n = { ...d }; delete n[oldValue]; return n; });
+    onChanged(oldValue, next);
+  }
+
+  async function remove(value: string) {
+    const used = counts.get(value) ?? 0;
+    if (field.required && used > 0) {
+      setAsking("");
+      return toast.error(`"${value}" is used by ${used} row${used > 1 ? "s" : ""}. Rename it to another ${what} instead.`);
+    }
+    setBusy(value);
+    const { error } = await supabase().from(table).update({ [field.key]: null }).eq(field.key, value);
+    setBusy(""); setAsking("");
+    if (error) return toast.error(errorText(error));
+    toast.success(`Deleted "${value}"`);
+    onChanged(value, null);
+  }
+
+  if (!open) {
+    return (
+      <button type="button" className="mt-1 text-xs font-semibold text-accent hover:underline" onClick={() => setOpen(true)}>
+        Edit list
+      </button>
+    );
+  }
+
+  return (
+    <div className="mt-2 rounded-md border border-line bg-soft/50 p-2">
+      <div className="mb-1.5 flex items-center justify-between">
+        <span className="text-xs font-bold text-muted">Edit {what} list</span>
+        <button type="button" className="text-xs font-semibold text-accent hover:underline" onClick={() => { setOpen(false); setAsking(""); }}>Done</button>
+      </div>
+      {values.length === 0 ? (
+        <p className="px-1 py-2 text-xs text-muted">No values yet. Choose “+ Add new…” above to add one.</p>
+      ) : (
+        <ul className="max-h-56 space-y-1 overflow-y-auto">
+          {values.map((v) => {
+            const draft = drafts[v] ?? v;
+            const changed = draft.trim() !== v && draft.trim() !== "";
+            const used = counts.get(v) ?? 0;
+            return (
+              <li key={v} className="flex items-center gap-1.5">
+                <input className="input py-1 text-xs" aria-label={`Rename ${v}`} value={draft} disabled={busy === v}
+                  onChange={(e) => setDrafts({ ...drafts, [v]: e.target.value })}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); rename(v); } }} />
+                <span className="w-14 shrink-0 text-right text-[11px] text-muted tabular-nums" title={`Used by ${used}`}>{used} used</span>
+                {changed ? (
+                  <>
+                    <button type="button" className="btn shrink-0 px-1.5 py-1" title="Save new name" aria-label={`Save new name for ${v}`} onClick={() => rename(v)}><Check size={14} /></button>
+                    <button type="button" className="btn btn-quiet shrink-0 px-1.5 py-1" title="Cancel" aria-label="Cancel rename"
+                      onClick={() => setDrafts((d) => { const n = { ...d }; delete n[v]; return n; })}><X size={14} /></button>
+                  </>
+                ) : asking === v ? (
+                  <>
+                    <button type="button" className="btn shrink-0 border-warn px-2 py-1 text-xs text-warn" onClick={() => remove(v)}>Delete</button>
+                    <button type="button" className="btn btn-quiet shrink-0 px-1.5 py-1" aria-label="Keep it" onClick={() => setAsking("")}><X size={14} /></button>
+                  </>
+                ) : (
+                  <button type="button" className="btn btn-danger shrink-0 px-1.5 py-1" title="Delete" aria-label={`Delete ${v}`} onClick={() => setAsking(v)}><Trash2 size={14} /></button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="mt-1.5 px-1 text-[11px] text-muted">Renaming changes it on every row that uses it. Deleting clears it from those rows.</p>
+    </div>
   );
 }

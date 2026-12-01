@@ -51,9 +51,9 @@ export default function MaterialsPage() {
       )}
       fields={[
         { key: "name", label: "Name", required: true, inTable: true, aliases: ["material", "material name", "description", "item"] },
-        { key: "unit", label: "Unit", type: "choice", emptyLabel: "Choose a unit", required: true, inTable: true, aliases: ["uom", "unit of measure"] },
+        { key: "unit", label: "Unit", type: "choice", emptyLabel: "Choose a unit", manageable: true, required: true, inTable: true, aliases: ["uom", "unit of measure"] },
         { key: "price", label: "Main price", type: "money", required: true, inTable: true, aliases: ["price", "unit price", "cost", "unit cost", "amount"] },
-        { key: "category", label: "Category", type: "choice", emptyLabel: "No category", inTable: true, aliases: ["type", "group"] },
+        { key: "category", label: "Category", type: "choice", emptyLabel: "No category", manageable: true, inTable: true, aliases: ["type", "group"] },
         { key: "supplier_id", label: "Main supplier", type: "select", options: suppliers, inTable: true },
         { key: "code", label: "Code", type: "choice", emptyLabel: "Make one from the name", inTable: true, aliases: ["material code", "sku"],
           choices: (rows, editing) => {

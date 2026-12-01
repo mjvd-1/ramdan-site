@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Pencil, Plus, Printer, RotateCcw, Trash2, X } from "lucide-react";
 import {
-  CATS, FIELDS, ITEMS, ITEM, itemsOf, bom, cheapestPick, boqRows, crewDaily, elecLoad, eqRate, labRate, line, num, roundUp, unitMat,
+  CATS, FIELDS, ITEMS, ITEM, itemsOf, laborPct, bom, cheapestPick, boqRows, crewDaily, elecLoad, eqRate, labRate, line, num, roundUp, unitMat,
   type BoqRow, type CustomItem, type FieldKey, type Footing, type PriceBook, type ProjectData, type Summary, type WorkItem,
 } from "@/lib/boq";
 import { fx, longDate, money } from "@/lib/format";
@@ -131,7 +131,7 @@ export function EstimateTab({ data, book, update, summary, confirm, focusItem, c
                       </td>
                       <td className="px-2 py-2 text-xs text-muted">From the {cc ? CALCS[cc.kind].title.toLowerCase() : "footing"} calculator. Open ✏️ to change sizes or scope.</td>
                       <td className="num px-2 whitespace-nowrap">{fx(l.q)} {it.unit}</td>
-                      <td className="num px-2 whitespace-nowrap text-muted">{money(unitMat(it, book) + labRate(it, data) + eqRate(it, data))}</td>
+                      <td className="num px-2 whitespace-nowrap text-muted">{money(unitMat(it, book) + labRate(it, data, book) + eqRate(it, data))}</td>
                       <td className="num px-2 font-bold whitespace-nowrap">{money(l.total)}</td>
                       <td className="px-1 text-right whitespace-nowrap">
                         {ft && <>
@@ -175,7 +175,7 @@ export function EstimateTab({ data, book, update, summary, confirm, focusItem, c
                       </div>
                     </td>
                     <td className={`num px-2 whitespace-nowrap ${dim}`}>{fx(l.q)} {it.unit}</td>
-                    <td className="num px-2 whitespace-nowrap text-muted">{money(unitMat(it, book) + labRate(it, data) + eqRate(it, data))}</td>
+                    <td className="num px-2 whitespace-nowrap text-muted">{money(unitMat(it, book) + labRate(it, data, book) + eqRate(it, data))}</td>
                     <td className={`num px-2 font-bold whitespace-nowrap ${dim}`}>{money(l.total)}</td>
                     <td className="px-1 text-right whitespace-nowrap">
                       {it.custom && <>
@@ -275,7 +275,7 @@ export function BoqTab({ data, book, update, summary, setTab }: Props) {
               <tbody key={sec.cat}>
                 <tr><td colSpan={13} className="bg-navy px-2.5 py-2 text-[15px] font-bold text-white">{sec.letter}. {sec.name}</td></tr>
                 {sec.items.map(({ no, item, l }) => {
-                  const um = unitMat(item, book), ul = labRate(item, data), ue = eqRate(item, data);
+                  const um = unitMat(item, book), ul = labRate(item, data, book), ue = eqRate(item, data);
                   return (
                     <tr key={no} className="hover:bg-soft/50">
                       <td className={`${cell} text-center text-muted tabular-nums`}>{no}</td>
@@ -545,33 +545,94 @@ export function QuoteTab({ data, book, update, summary, meta }: Props) {
 }
 
 /* ---------- Labor and equipment rates ---------- */
-export function RatesTab({ data, update }: Props) {
+export function RatesTab({ data, book, update, summary }: Props) {
   const set = (id: string, k: "lab" | "eq", v: string) =>
     update((d) => ({ ...d, rates: { ...d.rates, [id]: { ...d.rates[id], [k]: v === "" ? undefined : num(v) } } }));
   const reset = (id: string) => update((d) => { const r = { ...d.rates }; delete r[id]; return { ...d, rates: r }; });
+  const setLabor = (patch: Partial<ProjectData["labor"]>) => update((d) => ({ ...d, labor: { ...d.labor, ...patch } }));
+  const setSection = (cat: string, v: string) =>
+    update((d) => ({ ...d, labor: { ...d.labor, bySection: { ...d.labor.bySection, [cat]: v === "" ? undefined : num(v) } } }));
+  const pct = data.labor.mode === "percent";
+
   return (
-    <div className="card overflow-x-auto p-4">
-      <p className="mb-3 text-sm text-muted">
-        Labor and equipment cost per unit of work, for this estimate only. Material prices are set for everyone in the{" "}
-        <Link href="/materials" className="font-semibold text-accent underline">Material database</Link>.
-        Items you added yourself keep their labor and equipment cost in their own window (✏️ on the Estimate tab).
-      </p>
-      <table className="w-full min-w-[620px] text-sm">
-        <thead><tr><th className="th">Item</th><th className="th w-[90px]">Unit</th><th className="th w-[160px] text-right">Labor (₱)</th><th className="th w-[160px] text-right">Equipment (₱)</th><th className="th w-[48px]" /></tr></thead>
-        <tbody>
-          {ITEMS.map((it) => {
-            const changed = data.rates[it.id] && (labRate(it, data) !== ITEM[it.id].lab || eqRate(it, data) !== ITEM[it.id].eq);
-            return (
-              <tr key={it.id} className={changed ? "bg-changed" : ""}>
-                <td className="td">{it.name}</td><td className="td">{it.unit}</td>
-                <td className="td"><NumIn id={`rate-${it.id}-lab`} label={`Labor for ${it.name}`} className="ml-auto w-[130px]" value={labRate(it, data)} onChange={(v) => set(it.id, "lab", v)} /></td>
-                <td className="td"><NumIn id={`rate-${it.id}-eq`} label={`Equipment for ${it.name}`} className="ml-auto w-[130px]" value={eqRate(it, data)} onChange={(v) => set(it.id, "eq", v)} /></td>
-                <td className="td text-right">{changed && <button className="btn btn-quiet px-2" title="Back to default" aria-label={`Reset ${it.name}`} onClick={() => reset(it.id)}><RotateCcw size={15} /></button>}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="space-y-4">
+      <div className="card p-4">
+        <h2 className="mb-1 text-lg font-bold">How to price labor</h2>
+        <p className="mb-3 text-sm text-muted">Applies to this estimate only: every tab, the BOQ, the quotation and Excel follow it.</p>
+        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Labor pricing">
+          {([["rates", "Per-unit rates", "A fixed peso amount per m³, m², kg or piece, set in the table below."],
+             ["percent", "Percentage of materials", "Labor = the item's material cost × your percentage."]] as const).map(([mode, label, hint]) => (
+            <label key={mode} className={`flex cursor-pointer gap-2.5 rounded-md border p-3 ${data.labor.mode === mode ? "border-accent bg-navy-soft" : "border-line"}`}>
+              <input type="radio" name="labor-mode" className="mt-1 accent-[var(--color-accent)]" checked={data.labor.mode === mode} onChange={() => setLabor({ mode })} />
+              <span><b className="block">{label}</b><span className="text-sm text-muted">{hint}</span></span>
+            </label>
+          ))}
+        </div>
+
+        {pct && (
+          <div className="mt-4">
+            <div className="mb-3 flex flex-wrap items-end gap-3">
+              <label className="text-xs font-bold text-muted">Labor for all sections (%)
+                <NumIn id="labor-pct" align="left" className="mt-1 w-32" value={data.labor.pct} onChange={(v) => setLabor({ pct: num(v) })} />
+              </label>
+              <p className="pb-2 text-sm text-muted">Leave a section blank to use this. Typical range: 30–50%.</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead><tr><th className="th">Section</th><th className="th w-[150px] text-right">Own % (optional)</th><th className="th w-[150px] text-right">Materials</th><th className="th w-[150px] text-right">Labor</th></tr></thead>
+                <tbody>
+                  {CATS.map(([c, n]) => {
+                    const t = summary.cats[c];
+                    return (
+                      <tr key={c}>
+                        <td className="td">{n}<span className="ml-2 text-xs text-muted">{laborPct(data, c)}%</span></td>
+                        <td className="td"><NumIn id={`labor-pct-${c}`} label={`Labor % for ${n}`} className="ml-auto w-[110px]" placeholder={String(data.labor.pct)}
+                          value={data.labor.bySection[c] ?? ""} onChange={(v) => setSection(c, v)} /></td>
+                        <td className="td num text-muted">{money(t?.mat)}</td>
+                        <td className="td num font-semibold">{money(t?.lab)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot><tr className="font-extrabold"><td className="border-t-2 border-rule px-2 py-2" colSpan={2}>Total</td>
+                  <td className="num border-t-2 border-rule px-2 py-2">{money(summary.mat)}</td><td className="num border-t-2 border-rule px-2 py-2">{money(summary.lab)}</td></tr></tfoot>
+              </table>
+            </div>
+            <p className="mt-2 text-xs text-muted">Labor-only work with no materials (clearing, excavation, backfill, mobilization, cleanup, rentals) keeps its per-unit rate below.</p>
+          </div>
+        )}
+      </div>
+
+      <div className="card overflow-x-auto p-4">
+        <h2 className="mb-1 text-lg font-bold">{pct ? "Per-unit rates (labor-only work and equipment)" : "Per-unit rates"}</h2>
+        <p className="mb-3 text-sm text-muted">
+          Labor and equipment per unit of work, for this estimate only. Material prices are set in the{" "}
+          <Link href="/materials" className="font-semibold text-accent underline">Material database</Link>.
+          Items you added yourself keep their own rates in their window (✏️ on the Estimate tab).
+        </p>
+        <table className="w-full min-w-[720px] text-sm">
+          <thead><tr><th className="th">Item</th><th className="th w-[90px]">Unit</th>
+            <th className="th w-[160px] text-right">Labor rate (₱)</th>
+            {pct && <th className="th w-[150px] text-right">Labor used (₱)</th>}
+            <th className="th w-[160px] text-right">Equipment (₱)</th><th className="th w-[48px]" /></tr></thead>
+          <tbody>
+            {ITEMS.map((it) => {
+              const changed = data.rates[it.id] && (labRate(it, data) !== ITEM[it.id].lab || eqRate(it, data) !== ITEM[it.id].eq);
+              const used = labRate(it, data, book), fromPct = pct && unitMat(it, book) > 0;
+              return (
+                <tr key={it.id} className={changed ? "bg-changed" : ""}>
+                  <td className="td">{it.name}</td><td className="td">{it.unit}</td>
+                  <td className="td"><NumIn id={`rate-${it.id}-lab`} label={`Labor for ${it.name}`} className={`ml-auto w-[130px] ${fromPct ? "opacity-50" : ""}`} value={labRate(it, data)} onChange={(v) => set(it.id, "lab", v)} /></td>
+                  {pct && <td className="td num" title={fromPct ? `${laborPct(data, it.cat)}% of materials` : "No materials: uses the rate"}>
+                    {money(used)}<span className="block text-[11px] text-muted">{fromPct ? `${laborPct(data, it.cat)}% of ${money(unitMat(it, book))}` : "rate kept"}</span></td>}
+                  <td className="td"><NumIn id={`rate-${it.id}-eq`} label={`Equipment for ${it.name}`} className="ml-auto w-[130px]" value={eqRate(it, data)} onChange={(v) => set(it.id, "eq", v)} /></td>
+                  <td className="td text-right">{changed && <button className="btn btn-quiet px-2" title="Back to default" aria-label={`Reset ${it.name}`} onClick={() => reset(it.id)}><RotateCcw size={15} /></button>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

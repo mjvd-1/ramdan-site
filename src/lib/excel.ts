@@ -52,7 +52,7 @@ export async function exportEstimateXlsx(meta: Meta, d: ProjectData, book: Price
   const boq: Cell[][] = [];
   rows.forEach((r, i) => {
     if ("head" in r) { boq.push([r.head]); return; }
-    const um = unitMat(r.item, book), ul = labRate(r.item, d), ue = eqRate(r.item, d);
+    const um = unitMat(r.item, book), ul = labRate(r.item, d, book), ue = eqRate(r.item, d);
     boq.push([r.no, r.item.name, r2(r.l.q), r.item.unit, r2(um), r2(r.l.mat), r2(ul), r2(r.l.lab), r2(ue), r2(r.l.eq), r2(um + ul + ue), r2(r.l.total), d.remarks[r.item.id] ?? ""]);
     const next = rows[i + 1];
     if (!next || "head" in next) {
@@ -112,7 +112,7 @@ export async function exportEstimateXlsx(meta: Meta, d: ProjectData, book: Price
   sheet("Prices", "Prices used", ["Material / work item", "Unit", "Price or labor", "Equipment"], [
     ...Object.values(book).sort((a, b2) => a.name.localeCompare(b2.name)).map((m): Cell[] => [m.name, m.unit, m.price, null]),
     [], ["Labor and equipment per unit of work"],
-    ...itemsOf(d).map((it): Cell[] => [it.custom ? `${it.name} (added)` : it.name, it.unit, labRate(it, d), eqRate(it, d)]),
+    ...itemsOf(d).map((it): Cell[] => [it.custom ? `${it.name} (added)` : it.name, it.unit, labRate(it, d, book), eqRate(it, d)]),
   ], [40, 10, 14, 14], [3, 4]);
 
   const buf = await wb.xlsx.writeBuffer();

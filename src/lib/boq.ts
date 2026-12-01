@@ -136,6 +136,8 @@ export type ProjectData = {
   rates: Record<string, { lab?: number; eq?: number }>;
   /** items added to this estimate */
   custom: CustomItem[];
+  /** how labor is priced: per-unit rates, or a percentage of each item's material cost */
+  labor: LaborSetting;
   /** BOQ remarks per item id */
   remarks: Record<string, string>;
   /** footings worked out with the footing calculator */
@@ -157,6 +159,7 @@ export function newProjectData(): ProjectData {
     rates: {},
     custom: [],
     remarks: {},
+    labor: { mode: "rates", pct: 40, bySection: {} },
     footings: [],
     calcs: [],
     supplierPick: {},
@@ -187,7 +190,11 @@ export function newProjectData(): ProjectData {
 export function normalize(raw: unknown): ProjectData {
   const base = newProjectData();
   const d = (raw && typeof raw === "object" ? raw : {}) as Partial<ProjectData>;
-  return { ...base, ...d, quote: { ...base.quote, ...(d.quote ?? {}) } };
+  return {
+    ...base, ...d,
+    quote: { ...base.quote, ...(d.quote ?? {}) },
+    labor: { ...base.labor, ...(d.labor ?? {}), bySection: { ...(d.labor?.bySection ?? {}) } },
+  };
 }
 
 /** Built-in items plus this estimate's added items. */
@@ -239,7 +246,28 @@ export function cheapestPick(m: Material): string {
   const best = (m.offers ?? []).reduce<Offer | null>((b, o) => (o.price < (b?.price ?? base) ? o : b), null);
   return best ? best.id : "";
 }
-export const labRate = (item: WorkItem, d: ProjectData) => d.rates[item.id]?.lab ?? item.lab;
+/** Labor per unit from the rates (built-in, calculator, or edited in the Labor rates tab). */
+export const baseLabRate = (item: WorkItem, d: ProjectData) => d.rates[item.id]?.lab ?? item.lab;
+
+export type LaborSetting = { mode: "rates" | "percent"; pct: number; bySection: Record<string, number | undefined> };
+
+/** Labor percentage that applies to a section in percentage mode. */
+export const laborPct = (d: ProjectData, cat: string) => {
+  const own = d.labor?.bySection?.[cat];
+  return own === undefined || own === null || Number.isNaN(own) ? num(d.labor?.pct) : num(own);
+};
+
+/**
+ * Labor per unit actually used. In percentage mode it is the item's material cost per unit × the section's %;
+ * labor-only items (no materials) keep their per-unit rate. Pass the price book to apply percentage mode.
+ */
+export function labRate(item: WorkItem, d: ProjectData, book?: PriceBook): number {
+  if (book && d.labor?.mode === "percent") {
+    const mat = unitMat(item, book);
+    if (mat > 0) return (mat * laborPct(d, item.cat)) / 100;
+  }
+  return baseLabRate(item, d);
+}
 export const eqRate = (item: WorkItem, d: ProjectData) => d.rates[item.id]?.eq ?? item.eq;
 export const unitMat = (item: WorkItem, book: PriceBook) =>
   Object.entries(item.m).reduce((s, [code, f]) => s + f * priceOf(code, book), 0);
@@ -247,7 +275,7 @@ export const unitMat = (item: WorkItem, book: PriceBook) =>
 export type Line = { q: number; mat: number; lab: number; eq: number; total: number };
 export function line(item: WorkItem, d: ProjectData, book: PriceBook): Line {
   const q = qtyOf(item, d);
-  const mat = q * unitMat(item, book), lab = q * labRate(item, d), eq = q * eqRate(item, d);
+  const mat = q * unitMat(item, book), lab = q * labRate(item, d, book), eq = q * eqRate(item, d);
   return { q, mat, lab, eq, total: mat + lab + eq };
 }
 

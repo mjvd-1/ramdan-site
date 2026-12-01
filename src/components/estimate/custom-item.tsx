@@ -9,7 +9,7 @@ import { money } from "@/lib/format";
 import { Modal } from "@/components/ui";
 
 const UNITS = ["m³", "m²", "lm", "pc", "set", "lot", "bag", "kg", "unit", "day", "set·mo"];
-const DEFAULT_UNIT: Record<ItemType, string> = { vol: "m³", area: "m²", len: "lm", count: "pc", rent: "set·mo" };
+const DEFAULT_UNIT: Record<ItemType, string> = { vol: "m³", area: "m²", len: "lm", count: "pc", rent: "set·mo", fixed: "lot" };
 
 type Draft = { name: string; unit: string; type: ItemType; lab: string; eq: string; mats: { code: string; f: string }[] };
 

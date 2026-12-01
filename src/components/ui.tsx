@@ -32,7 +32,7 @@ export function Loading({ label = "Loading…" }: { label?: string }) {
 }
 
 /** Modal used for confirmations and forms. */
-export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode; wide?: boolean }) {
+export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode; wide?: boolean | "xl" }) {
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; });
@@ -49,7 +49,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-navy/45 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={title}
-        className={`max-h-[90vh] w-full overflow-y-auto rounded-xl bg-surface p-6 shadow-2xl ${wide ? "max-w-2xl" : "max-w-md"}`}>
+        className={`max-h-[90vh] w-full overflow-y-auto rounded-xl bg-surface p-6 shadow-2xl ${wide === "xl" ? "max-w-6xl" : wide ? "max-w-2xl" : "max-w-md"}`}>
         <h2 className="mb-4 text-lg font-bold">{title}</h2>
         {children}
       </div>

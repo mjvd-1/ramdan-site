@@ -28,7 +28,7 @@ export const CATS: [string, string][] = [
 export const CATNAME: Record<string, string> = Object.fromEntries(CATS);
 
 export type FieldKey = "L" | "W" | "T" | "N" | "M";
-export type ItemType = "vol" | "area" | "len" | "count" | "rent";
+export type ItemType = "vol" | "area" | "len" | "count" | "rent" | "fixed";
 
 export const FIELDS: Record<ItemType, [FieldKey, string, string][]> = {
   vol: [["L", "Length", "m"], ["W", "Width", "m"], ["T", "Depth", "m"], ["N", "Count", "×"]],
@@ -36,6 +36,7 @@ export const FIELDS: Record<ItemType, [FieldKey, string, string][]> = {
   len: [["L", "Length", "m"], ["N", "Runs", "×"]],
   count: [["N", "Quantity", ""]],
   rent: [["N", "Sets", ""], ["M", "Months", ""]],
+  fixed: [],
 };
 
 export type WorkItem = {
@@ -43,6 +44,10 @@ export type WorkItem = {
   m: Record<string, number>; lab: number; eq: number;
   /** true for items added in one estimate (not built in) */
   custom?: boolean;
+  /** quantity worked out by a calculator (e.g. a footing), not typed in */
+  fixedQty?: number;
+  /** id of the footing this item comes from */
+  derived?: string;
 };
 
 /** An item added to one estimate: same shape as a built-in work item. */
@@ -130,6 +135,8 @@ export type ProjectData = {
   custom: CustomItem[];
   /** BOQ remarks per item id */
   remarks: Record<string, string>;
+  /** footings worked out with the footing calculator */
+  footings: Footing[];
   /** material code → chosen offer id; missing or "" means the main price */
   supplierPick: Record<string, string>;
   crew: CrewRow[];
@@ -145,6 +152,7 @@ export function newProjectData(): ProjectData {
     rates: {},
     custom: [],
     remarks: {},
+    footings: [],
     supplierPick: {},
     crew: [
       { role: "Foreman", count: 1, rate: 1200 },
@@ -178,13 +186,18 @@ export function normalize(raw: unknown): ProjectData {
 
 /** Built-in items plus this estimate's added items. */
 export function itemsOf(d: ProjectData): WorkItem[] {
-  return [...ITEMS, ...(d.custom ?? []).map((c): WorkItem => ({ ...c, alias: c.alias ?? "", custom: true }))];
+  return [
+    ...ITEMS,
+    ...(d.custom ?? []).map((c): WorkItem => ({ ...c, alias: c.alias ?? "", custom: true })),
+    ...footingItems(d),
+  ];
 }
 
 export const num = (v: unknown) => { const x = parseFloat(String(v ?? "")); return Number.isFinite(x) ? x : 0; };
 const blank = (v: unknown) => v === undefined || v === null || v === "";
 
 export function qtyOf(item: WorkItem, d: ProjectData): number {
+  if (item.fixedQty !== undefined) return item.fixedQty;
   const v = d.qty[item.id];
   if (!v) return 0;
   const n = blank(v.N) ? 1 : num(v.N);
@@ -194,6 +207,7 @@ export function qtyOf(item: WorkItem, d: ProjectData): number {
     case "len": return blank(v.L) ? 0 : num(v.L) * n;
     case "count": return num(v.N);
     case "rent": return num(v.N) * num(v.M);
+    case "fixed": return 0;
   }
 }
 
@@ -295,4 +309,147 @@ export function elecLoad(d: ProjectData) {
   ];
   const va = rows.reduce((t, r) => t + r[3], 0), amps = va / 230, need = amps * 1.25;
   return { rows, va, amps, need, breaker: BREAKERS.find((b) => b >= need) ?? BREAKERS[BREAKERS.length - 1] };
+}
+
+/* ------------------------------------------------------------------ */
+/* Footing calculator                                                  */
+/* ------------------------------------------------------------------ */
+
+export type FootingKind = "isolated" | "wall";
+export type MixClass = "AA" | "A" | "B" | "C";
+
+/** Concrete mixes per m³ (40 kg cement bags, m³ sand, m³ gravel). */
+export const MIXES: Record<MixClass, { label: string; cement: number; sand: number; gravel: number }> = {
+  AA: { label: "Class AA · 12 bags per m³", cement: 12, sand: 0.5, gravel: 1.0 },
+  A: { label: "Class A · 9 bags per m³", cement: 9, sand: 0.5, gravel: 1.0 },
+  B: { label: "Class B · 7.5 bags per m³", cement: 7.5, sand: 0.5, gravel: 1.0 },
+  C: { label: "Class C · 6 bags per m³", cement: 6, sand: 0.5, gravel: 1.0 },
+};
+
+export type FootingScope = {
+  concrete: boolean; concreteEq: boolean;
+  rebar: boolean; rebarEq: boolean;
+  forms: boolean; formsEq: boolean;
+  excav: boolean; backfill: boolean; bedding: boolean;
+};
+
+export type Footing = {
+  id: string; mark: string; kind: FootingKind; pcs: number;
+  /** metres; for a wall footing L is the run length */
+  L: number; W: number; T: number;
+  mix: MixClass;
+  /** millimetres */
+  cover: number; barL: number; spL: number; barW: number; spW: number;
+  /** metres: depth of the dig from ground to the bottom of the footing, and gravel bedding thickness */
+  depth: number; bedT: number;
+  scope: FootingScope;
+};
+
+/** Labor and equipment used by the calculator (peso per unit). Forms, excavation, backfill and bedding use the Labor rates tab. */
+export const FOOTING_RATES = {
+  concLab: 900,      // per m³ poured
+  mixer: 250,        // per m³, concrete mixer
+  rebarLab: 12,      // per kg cut, bent and tied
+  cutter: 2,         // per kg, bar cutter
+  saw: 15,           // per m² of forms, circular saw
+  wirePerKg: 0.02,   // kg tie wire per kg rebar
+  workSpace: 0.3,    // m added on each side of the dig
+  stock: 6,          // m, commercial bar length
+};
+
+export const BAR_SIZES = [10, 12, 16, 20, 25];
+export const barCode = (mm: number) => `rsb${mm}`;
+export const kgPerM = (mm: number) => (mm * mm) / 162;
+
+export function newFooting(n = 1): Footing {
+  return {
+    id: `ft_${Math.random().toString(36).slice(2, 10)}`, mark: `F-${n}`, kind: "isolated", pcs: 1,
+    L: 1, W: 1, T: 0.3, mix: "A", cover: 75, barL: 12, spL: 150, barW: 12, spW: 150, depth: 1.2, bedT: 0.1,
+    scope: { concrete: true, concreteEq: true, rebar: true, rebarEq: true, forms: true, formsEq: true, excav: false, backfill: false, bedding: false },
+  };
+}
+
+export type CutRow = {
+  label: string; bar: number;
+  /** bars per footing and in total */
+  each: number; count: number;
+  /** cut length in m (includes 90° hooks of 12 bar diameters at both ends) */
+  cut: number;
+  /** cuts per 6 m bar (0 when a bar is longer than 6 m and has to be spliced) */
+  perStock: number;
+  /** 6 m bars to buy */
+  buy: number;
+  kg: number;
+};
+
+/** Bar cutting list for one footing mark (all pieces). */
+export function footingCuts(f: Footing): CutRow[] {
+  const c = f.cover / 1000, S = FOOTING_RATES.stock;
+  const row = (label: string, bar: number, spacing: number, across: number, run: number): CutRow => {
+    const db = bar / 1000, sp = Math.max(spacing, 1) / 1000;
+    const each = Math.max(across - 2 * c, 0) > 0 ? Math.floor((across - 2 * c) / sp + 1e-9) + 1 : 0;
+    const count = each * Math.max(f.pcs, 0);
+    const cut = Math.max(run - 2 * c, 0) + 2 * 12 * db;
+    const lap = 40 * db;
+    let perStock = 0, buy = 0;
+    if (count > 0 && cut <= S) { perStock = Math.floor(S / cut + 1e-9); buy = Math.ceil(count / perStock); }
+    else if (count > 0) { buy = count * Math.ceil((cut - lap) / (S - lap)); }
+    return { label, bar, each, count, cut, perStock, buy, kg: count * cut * kgPerM(bar) };
+  };
+  return f.kind === "wall"
+    ? [row("Main bars, along the run", f.barL, f.spL, f.W, f.L), row("Cross bars", f.barW, f.spW, f.L, f.W)]
+    : [row("Along the length", f.barL, f.spL, f.W, f.L), row("Along the width", f.barW, f.spW, f.L, f.W)];
+}
+
+export const footingVolume = (f: Footing) => f.L * f.W * f.T * f.pcs;
+export const excavationVolume = (f: Footing) =>
+  (f.L + 2 * FOOTING_RATES.workSpace) * (f.W + 2 * FOOTING_RATES.workSpace) * f.depth * f.pcs;
+
+/** BOQ items produced by the footings of an estimate (fixed quantities). */
+export function footingItems(d: ProjectData): WorkItem[] {
+  const out: WorkItem[] = [];
+  const rate = (id: string, k: "lab" | "eq") => d.rates[id]?.[k] ?? ITEM[id][k];
+  for (const f of d.footings ?? []) {
+    const s = f.scope, R = FOOTING_RATES, mix = MIXES[f.mix];
+    const name = `Footing ${f.mark}${f.pcs > 1 ? ` (${f.pcs} pcs)` : ""}`;
+    const base = { alias: f.kind === "wall" ? "wall footing" : "isolated footing", derived: f.id, type: "fixed" as const };
+    const vol = footingVolume(f);
+
+    if (s.concrete && vol > 0)
+      out.push({ ...base, id: `${f.id}-conc`, cat: "conc", name: `${name}: concrete, Class ${f.mix}`, unit: "m³", fixedQty: vol,
+        m: { cement: mix.cement, sand: mix.sand, gravel: mix.gravel }, lab: R.concLab, eq: s.concreteEq ? R.mixer : 0 });
+
+    if (s.rebar) {
+      const cuts = footingCuts(f);
+      const kg = cuts.reduce((t, c) => t + c.kg, 0);
+      if (kg > 0) {
+        const m: Record<string, number> = {};
+        for (const c of cuts) m[barCode(c.bar)] = (m[barCode(c.bar)] ?? 0) + c.buy / kg;
+        m.wire = R.wirePerKg;
+        out.push({ ...base, id: `${f.id}-rebar`, cat: "conc", name: `${name}: rebar`, unit: "kg", fixedQty: kg,
+          m, lab: R.rebarLab, eq: s.rebarEq ? R.cutter : 0 });
+      }
+    }
+
+    const formArea = 2 * (f.L + f.W) * f.T * f.pcs;
+    if (s.forms && formArea > 0)
+      out.push({ ...base, id: `${f.id}-forms`, cat: "conc", name: `${name}: formworks`, unit: "m²", fixedQty: formArea,
+        m: { ...ITEM.forms.m }, lab: rate("forms", "lab"), eq: s.formsEq ? R.saw : 0 });
+
+    const exVol = excavationVolume(f);
+    const bedVol = f.L * f.W * f.bedT * f.pcs;
+    if (s.excav && exVol > 0)
+      out.push({ ...base, id: `${f.id}-excav`, cat: "site", name: `${name}: excavation`, unit: "m³", fixedQty: exVol,
+        m: {}, lab: rate("excav", "lab"), eq: rate("excav", "eq") });
+    if (s.bedding && bedVol > 0)
+      out.push({ ...base, id: `${f.id}-bed`, cat: "site", name: `${name}: gravel bedding`, unit: "m³", fixedQty: bedVol,
+        m: { ...ITEM.bedding.m }, lab: rate("bedding", "lab"), eq: rate("bedding", "eq") });
+    if (s.backfill) {
+      const back = Math.max(exVol - vol - (s.bedding ? bedVol : 0), 0);
+      if (back > 0)
+        out.push({ ...base, id: `${f.id}-back`, cat: "site", name: `${name}: backfill (excavated soil)`, unit: "m³", fixedQty: back,
+          m: {}, lab: rate("backfill", "lab"), eq: rate("backfill", "eq") });
+    }
+  }
+  return out;
 }

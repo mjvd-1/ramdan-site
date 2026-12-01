@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Pencil, Plus, Printer, RotateCcw, Trash2, X } from "lucide-react";
 import {
-  CATS, FIELDS, ITEMS, ITEM, itemsOf, laborPct, bom, cheapestPick, boqRows, crewDaily, elecLoad, eqRate, labRate, line, num, roundUp, unitMat,
+  CATS, FIELDS, ITEMS, ITEM, itemsOf, laborPct, materialLaborPct, priceOf, qtyOf, bom, cheapestPick, boqRows, crewDaily, elecLoad, eqRate, labRate, line, num, roundUp, unitMat,
   type BoqRow, type CustomItem, type FieldKey, type Footing, type PriceBook, type ProjectData, type Summary, type WorkItem,
 } from "@/lib/boq";
 import { fx, longDate, money } from "@/lib/format";
@@ -552,7 +552,26 @@ export function RatesTab({ data, book, update, summary }: Props) {
   const setLabor = (patch: Partial<ProjectData["labor"]>) => update((d) => ({ ...d, labor: { ...d.labor, ...patch } }));
   const setSection = (cat: string, v: string) =>
     update((d) => ({ ...d, labor: { ...d.labor, bySection: { ...d.labor.bySection, [cat]: v === "" ? undefined : num(v) } } }));
+  const setMatPct = (code: string, v: string) =>
+    update((d) => ({ ...d, labor: { ...d.labor, byMaterial: { ...d.labor.byMaterial, [code]: v === "" ? undefined : num(v) } } }));
+  const clearMatPct = () => update((d) => ({ ...d, labor: { ...d.labor, byMaterial: {} } }));
   const pct = data.labor.mode === "percent";
+
+  // Every material this estimate uses, with its quantity, cost and the labor it carries.
+  const mats = (() => {
+    const out: Record<string, { code: string; qty: number; cost: number; lab: number }> = {};
+    for (const it of itemsOf(data)) {
+      const q = qtyOf(it, data);
+      if (!q) continue;
+      for (const [code, f] of Object.entries(it.m)) {
+        const m = (out[code] ??= { code, qty: 0, cost: 0, lab: 0 });
+        const cost = q * f * priceOf(code, book);
+        m.qty += q * f; m.cost += cost; m.lab += (cost * materialLaborPct(code, data, it.cat)) / 100;
+      }
+    }
+    return Object.values(out).sort((a, b) => b.cost - a.cost);
+  })();
+  const anyOwn = Object.values(data.labor.byMaterial ?? {}).some((v) => v !== undefined);
 
   return (
     <div className="space-y-4">
@@ -561,7 +580,7 @@ export function RatesTab({ data, book, update, summary }: Props) {
         <p className="mb-3 text-sm text-muted">Applies to this estimate only: every tab, the BOQ, the quotation and Excel follow it.</p>
         <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Labor pricing">
           {([["rates", "Per-unit rates", "A fixed peso amount per m³, m², kg or piece, set in the table below."],
-             ["percent", "Percentage of materials", "Labor = each material's cost × its Labor % (from the Material database)."]] as const).map(([mode, label, hint]) => (
+             ["percent", "Percentage of materials", "Labor = each material's cost × its labor %, set below for this estimate."]] as const).map(([mode, label, hint]) => (
             <label key={mode} className={`flex cursor-pointer gap-2.5 rounded-md border p-3 ${data.labor.mode === mode ? "border-accent bg-navy-soft" : "border-line"}`}>
               <input type="radio" name="labor-mode" className="mt-1 accent-[var(--color-accent)]" checked={data.labor.mode === mode} onChange={() => setLabor({ mode })} />
               <span><b className="block">{label}</b><span className="text-sm text-muted">{hint}</span></span>
@@ -576,10 +595,45 @@ export function RatesTab({ data, book, update, summary }: Props) {
                 <NumIn id="labor-pct" align="left" className="mt-1 w-32" value={data.labor.pct} onChange={(v) => setLabor({ pct: num(v) })} />
               </label>
               <p className="max-w-[60ch] pb-2 text-sm text-muted">
-                Each material uses its own <b>Labor %</b> from the <Link href="/materials" className="font-semibold text-accent underline">Material database</Link>.
-                Materials without one use the section&apos;s % below, or this default.
+                Type a % for any material below. Materials left blank use their section&apos;s %, or this default.
               </p>
             </div>
+
+            <div className="mb-1 flex items-baseline justify-between gap-3">
+              <h3 className="text-base font-bold">Labor % per material</h3>
+              {anyOwn && <button type="button" className="btn btn-quiet px-2 py-1 text-xs" onClick={clearMatPct}><RotateCcw size={13} /> Clear all</button>}
+            </div>
+            {mats.length === 0 ? (
+              <p className="mb-5 rounded-md border border-dashed border-line p-3 text-sm text-muted">No materials yet. Enter quantities on the Estimate tab first.</p>
+            ) : (
+              <div className="mb-6 overflow-x-auto">
+                <table className="w-full min-w-[640px] text-sm">
+                  <thead><tr><th className="th">Material</th><th className="th w-[130px] text-right">Quantity</th><th className="th w-[140px] text-right">Material cost</th>
+                    <th className="th w-[130px] text-right">Labor %</th><th className="th w-[140px] text-right">Labor</th></tr></thead>
+                  <tbody>
+                    {mats.map((m) => {
+                      const mat = book[m.code], own = data.labor.byMaterial?.[m.code];
+                      return (
+                        <tr key={m.code} className={own !== undefined ? "bg-changed" : ""}>
+                          <td className="td">{mat?.name ?? m.code}</td>
+                          <td className="td num">{fx(m.qty)} <span className="text-muted">{mat?.unit ?? ""}</span></td>
+                          <td className="td num text-muted">{money(m.cost)}</td>
+                          <td className="td"><NumIn id={`labor-mat-${m.code}`} label={`Labor % for ${mat?.name ?? m.code}`} className="ml-auto w-[100px]"
+                            placeholder={`${fx(m.cost ? (m.lab / m.cost) * 100 : num(data.labor.pct), 1)}`} value={own ?? ""} onChange={(v) => setMatPct(m.code, v)} /></td>
+                          <td className="td num font-semibold">{money(m.lab)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot><tr className="font-extrabold"><td className="border-t-2 border-rule px-2 py-2" colSpan={2}>Total</td>
+                    <td className="num border-t-2 border-rule px-2 py-2">{money(mats.reduce((t, m) => t + m.cost, 0))}</td><td className="border-t-2 border-rule" />
+                    <td className="num border-t-2 border-rule px-2 py-2">{money(mats.reduce((t, m) => t + m.lab, 0))}</td></tr></tfoot>
+                </table>
+                <p className="mt-1 text-xs text-muted">Grey numbers in the Labor % box are what the material uses now (from its section or the default). Type to change it.</p>
+              </div>
+            )}
+
+            <h3 className="mb-1 text-base font-bold">By section</h3>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
                 <thead><tr><th className="th">Section</th><th className="th w-[150px] text-right">Section % (optional)</th><th className="th w-[150px] text-right">Materials</th><th className="th w-[150px] text-right">Labor</th></tr></thead>

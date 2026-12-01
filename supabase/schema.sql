@@ -160,6 +160,3 @@ create policy "team can do everything" on public.material_prices
 
 -- What each supplier supplies (also in 003_supplier_category.sql)
 alter table public.suppliers add column if not exists category text;
-
--- Labor percentage on each material (also in 004_material_labor_pct.sql)
-alter table public.materials add column if not exists labor_pct numeric(6,2) check (labor_pct >= 0);

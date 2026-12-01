@@ -14,8 +14,6 @@ export type Material = {
   offers?: Offer[];
   /** supplier whose price this estimate uses ("" = main price) */
   supplierName?: string;
-  /** labor as a % of this material's cost (Material database); empty = use the estimate's % */
-  laborPct?: number | null;
 };
 export type PriceBook = Record<string, Material>;
 
@@ -161,7 +159,7 @@ export function newProjectData(): ProjectData {
     rates: {},
     custom: [],
     remarks: {},
-    labor: { mode: "rates", pct: 40, bySection: {} },
+    labor: { mode: "rates", pct: 40, bySection: {}, byMaterial: {} },
     footings: [],
     calcs: [],
     supplierPick: {},
@@ -195,7 +193,7 @@ export function normalize(raw: unknown): ProjectData {
   return {
     ...base, ...d,
     quote: { ...base.quote, ...(d.quote ?? {}) },
-    labor: { ...base.labor, ...(d.labor ?? {}), bySection: { ...(d.labor?.bySection ?? {}) } },
+    labor: { ...base.labor, ...(d.labor ?? {}), bySection: { ...(d.labor?.bySection ?? {}) }, byMaterial: { ...(d.labor?.byMaterial ?? {}) } },
   };
 }
 
@@ -251,7 +249,12 @@ export function cheapestPick(m: Material): string {
 /** Labor per unit from the rates (built-in, calculator, or edited in the Labor rates tab). */
 export const baseLabRate = (item: WorkItem, d: ProjectData) => d.rates[item.id]?.lab ?? item.lab;
 
-export type LaborSetting = { mode: "rates" | "percent"; pct: number; bySection: Record<string, number | undefined> };
+export type LaborSetting = {
+  mode: "rates" | "percent"; pct: number;
+  bySection: Record<string, number | undefined>;
+  /** labor % per material code, set in this estimate's Labor rates tab */
+  byMaterial?: Record<string, number | undefined>;
+};
 
 /** Labor percentage that applies to a section in percentage mode. */
 export const laborPct = (d: ProjectData, cat: string) => {
@@ -259,9 +262,9 @@ export const laborPct = (d: ProjectData, cat: string) => {
   return own === undefined || own === null || Number.isNaN(own) ? num(d.labor?.pct) : num(own);
 };
 
-/** Labor % for one material: its own Labor % from the Material database, else the estimate's section %. */
-export const materialLaborPct = (code: string, book: PriceBook, d: ProjectData, cat: string) => {
-  const own = book[code]?.laborPct;
+/** Labor % for one material in this estimate: its own %, else the section %, else the default. */
+export const materialLaborPct = (code: string, d: ProjectData, cat: string) => {
+  const own = d.labor?.byMaterial?.[code];
   return own === undefined || own === null || Number.isNaN(Number(own)) ? laborPct(d, cat) : Number(own);
 };
 
@@ -272,7 +275,7 @@ export const materialLaborPct = (code: string, book: PriceBook, d: ProjectData, 
  */
 export function labRate(item: WorkItem, d: ProjectData, book?: PriceBook): number {
   if (book && d.labor?.mode === "percent" && unitMat(item, book) > 0) {
-    return Object.entries(item.m).reduce((t, [code, f]) => t + (f * priceOf(code, book) * materialLaborPct(code, book, d, item.cat)) / 100, 0);
+    return Object.entries(item.m).reduce((t, [code, f]) => t + (f * priceOf(code, book) * materialLaborPct(code, d, item.cat)) / 100, 0);
   }
   return baseLabRate(item, d);
 }

@@ -235,17 +235,14 @@ export default function Editor({ id }: { id: string }) {
 }
 
 type MatRow = {
-  id: string; code: string; name: string; unit: string; price: number | string; category: string | null; labor_pct?: number | string | null;
+  id: string; code: string; name: string; unit: string; price: number | string; category: string | null;
   main?: { name: string } | null;
   material_prices?: { id: string; price: number | string; supplier_id: string; suppliers: { name: string } | null }[];
 };
 
 /** Materials with their main supplier and other suppliers' prices (falls back to plain rows before the supplier-prices update). */
 async function loadMaterials(sb: ReturnType<typeof supabase>): Promise<PriceBook> {
-  // Newest columns first; fall back step by step if a database update has not been run yet.
   let res = await sb.from("materials")
-    .select("id,code,name,unit,price,category,labor_pct, main:suppliers!materials_supplier_id_fkey(name), material_prices(id,price,supplier_id,suppliers(name))");
-  if (res.error) res = await sb.from("materials")
     .select("id,code,name,unit,price,category, main:suppliers!materials_supplier_id_fkey(name), material_prices(id,price,supplier_id,suppliers(name))");
   if (res.error) res = await sb.from("materials").select("id,code,name,unit,price,category");
   if (res.error) { toast.error(errorText(res.error)); return {}; }
@@ -253,7 +250,6 @@ async function loadMaterials(sb: ReturnType<typeof supabase>): Promise<PriceBook
   return Object.fromEntries(rows.map((x) => [x.code, {
     id: x.id, code: x.code, name: x.name, unit: x.unit, category: x.category,
     price: Number(x.price), basePrice: Number(x.price), baseSupplier: x.main?.name ?? "",
-    laborPct: x.labor_pct === null || x.labor_pct === undefined || x.labor_pct === "" ? null : Number(x.labor_pct),
     offers: (x.material_prices ?? [])
       .map((o) => ({ id: o.id, supplier_id: o.supplier_id, supplier: o.suppliers?.name ?? "Supplier", price: Number(o.price) }))
       .sort((a, b) => a.price - b.price),

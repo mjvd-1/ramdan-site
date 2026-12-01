@@ -128,6 +128,8 @@ export type ProjectData = {
   rates: Record<string, { lab?: number; eq?: number }>;
   /** items added to this estimate */
   custom: CustomItem[];
+  /** BOQ remarks per item id */
+  remarks: Record<string, string>;
   /** material code → chosen offer id; missing or "" means the main price */
   supplierPick: Record<string, string>;
   crew: CrewRow[];
@@ -142,6 +144,7 @@ export function newProjectData(): ProjectData {
     qty: {},
     rates: {},
     custom: [],
+    remarks: {},
     supplierPick: {},
     crew: [
       { role: "Foreman", count: 1, rate: 1200 },
@@ -249,14 +252,20 @@ export function summarize(d: ProjectData, book: PriceBook): Summary {
   return { mat, lab, eq, direct, contingency, markup, sub, vat, total: sub + vat, cats };
 }
 
-export type BoqRow = { head: string; cat: string } | { no: string; item: WorkItem; l: Line };
+export type BoqRow =
+  | { head: string; letter: string; name: string; cat: string }
+  | { no: string; item: WorkItem; l: Line };
+
+/** Bill of quantities rows: lettered sections (A, B, C…) with numbered items (A.1, A.2…); only items that have a quantity. */
 export function boqRows(d: ProjectData, book: PriceBook): BoqRow[] {
   const rows: BoqRow[] = [];
-  CATS.forEach(([c, n], ci) => {
+  let si = 0;
+  CATS.forEach(([c, n]) => {
     const its = itemsOf(d).filter((i) => i.cat === c).map((i) => [i, line(i, d, book)] as const).filter(([, l]) => l.q);
     if (!its.length) return;
-    rows.push({ head: `${ci + 1}. ${n}`, cat: c });
-    its.forEach(([item, l], ii) => rows.push({ no: `${ci + 1}.${ii + 1}`, item, l }));
+    const letter = String.fromCharCode(65 + si++);
+    rows.push({ head: `${letter}. ${n}`, letter, name: n, cat: c });
+    its.forEach(([item, l], ii) => rows.push({ no: `${letter}.${ii + 1}`, item, l }));
   });
   return rows;
 }

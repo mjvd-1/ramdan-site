@@ -33,7 +33,7 @@ export async function exportEstimateXlsx(meta: Meta, d: ProjectData, book: Price
     });
     for (const r of rows) {
       const row = ws.addRow(r);
-      if (typeof r[0] === "string" && /^\d+\. |^TOTAL|^Direct cost|^Crew cost|^Total/.test(r[0])) row.font = { bold: true };
+      if ((typeof r[0] === "string" && /^[A-Z]\. |^\d+\. |^TOTAL|^Direct cost|^Crew cost|^Total/.test(r[0])) || (typeof r[1] === "string" && / total$|^Direct cost|^TOTAL/.test(r[1]))) row.font = { bold: true };
     }
     for (const c of moneyCols) ws.getColumn(c).numFmt = "#,##0.00";
     return ws;
@@ -49,16 +49,29 @@ export async function exportEstimateXlsx(meta: Meta, d: ProjectData, book: Price
   ], [40, 16, 16, 16, 18], [2, 3, 4, 5]);
 
   const rows = boqRows(d, book);
-  sheet("BOQ", "Bill of quantities", ["No.", "Description", "Qty", "Unit", "Unit cost", "Materials", "Labor", "Equipment", "Amount"], [
-    ...rows.map((r): Cell[] => "head" in r
-      ? [r.head, null, null, null, null, null, null, null, r2(s.cats[r.cat].total)]
-      : [r.no, r.item.name, r2(r.l.q), r.item.unit, r2(unitMat(r.item, book) + labRate(r.item, d) + eqRate(r.item, d)), r2(r.l.mat), r2(r.l.lab), r2(r.l.eq), r2(r.l.total)]),
-    [], [null, "Direct cost", null, null, null, r2(s.mat), r2(s.lab), r2(s.eq), r2(s.direct)],
-    [null, `Contingency (${num(q.contingency)}%)`, null, null, null, null, null, null, r2(s.contingency)],
-    [null, `Overhead and profit (${num(q.markup)}%)`, null, null, null, null, null, null, r2(s.markup)],
-    [null, "VAT (12%)", null, null, null, null, null, null, r2(s.vat)],
-    [null, "TOTAL PROJECT COST", null, null, null, null, null, null, r2(s.total)],
-  ], [24, 34, 10, 8, 14, 14, 14, 14, 16], [3, 5, 6, 7, 8, 9]);
+  const boq: Cell[][] = [];
+  rows.forEach((r, i) => {
+    if ("head" in r) { boq.push([r.head]); return; }
+    const um = unitMat(r.item, book), ul = labRate(r.item, d), ue = eqRate(r.item, d);
+    boq.push([r.no, r.item.name, r2(r.l.q), r.item.unit, r2(um), r2(r.l.mat), r2(ul), r2(r.l.lab), r2(ue), r2(r.l.eq), r2(um + ul + ue), r2(r.l.total), d.remarks[r.item.id] ?? ""]);
+    const next = rows[i + 1];
+    if (!next || "head" in next) {
+      const c = s.cats[r.item.cat];
+      boq.push([null, `${CATNAME[r.item.cat]} total`, null, null, null, r2(c.mat), null, r2(c.lab), null, r2(c.eq), null, r2(c.total), null]);
+    }
+  });
+  sheet("BOQ", "Bill of quantities", [
+    "Item", "Description", "Qty", "Unit",
+    "Material unit cost", "Material amount", "Labor unit cost", "Labor amount",
+    "Equipment unit cost", "Equipment amount", "Total unit cost", "Total amount", "Remarks",
+  ], [
+    ...boq,
+    [], [null, "Direct cost", null, null, null, r2(s.mat), null, r2(s.lab), null, r2(s.eq), null, r2(s.direct)],
+    [null, `Contingency (${num(q.contingency)}%)`, null, null, null, null, null, null, null, null, null, r2(s.contingency)],
+    [null, `Overhead and profit (${num(q.markup)}%)`, null, null, null, null, null, null, null, null, null, r2(s.markup)],
+    [null, "VAT (12%)", null, null, null, null, null, null, null, null, null, r2(s.vat)],
+    [null, "TOTAL PROJECT COST", null, null, null, null, null, null, null, null, null, r2(s.total)],
+  ], [8, 36, 9, 8, 13, 14, 13, 14, 13, 14, 13, 15, 28], [3, 5, 6, 7, 8, 9, 10, 11, 12]);
 
   const b = bom(d);
   let matTotal = 0;

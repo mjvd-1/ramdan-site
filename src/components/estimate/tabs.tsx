@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Pencil, Plus, Printer, RotateCcw, Trash2, X } from "lucide-react";
 import {
   CATS, FIELDS, ITEMS, ITEM, itemsOf, bom, cheapestPick, boqRows, crewDaily, elecLoad, eqRate, labRate, line, num, roundUp, unitMat,
-  type CustomItem, type FieldKey, type PriceBook, type ProjectData, type Summary, type WorkItem,
+  type BoqRow, type CustomItem, type FieldKey, type PriceBook, type ProjectData, type Summary, type WorkItem,
 } from "@/lib/boq";
 import { fx, longDate, money } from "@/lib/format";
 import { Empty } from "@/components/ui";
@@ -156,26 +156,94 @@ function Totals({ summary, data, full = true }: { summary: Summary; data: Projec
 }
 
 /* ---------- BOQ ---------- */
-export function BoqTab({ data, book, summary, setTab }: Props) {
+const cell = "border border-line px-2 py-1.5";
+const head = `${cell} bg-soft text-[12px] font-bold text-ink`;
+
+export function BoqTab({ data, book, update, summary, setTab }: Props) {
   const rows = boqRows(data, book);
   if (!rows.length) return <NoQuantities setTab={setTab} />;
+
+  // Group the flat row list into sections with their items.
+  const sections: { letter: string; name: string; cat: string; items: Extract<BoqRow, { no: string }>[] }[] = [];
+  for (const r of rows) {
+    if ("head" in r) sections.push({ letter: r.letter, name: r.name, cat: r.cat, items: [] });
+    else sections[sections.length - 1].items.push(r);
+  }
+  const setRemark = (id: string, v: string) => update((d) => ({ ...d, remarks: { ...d.remarks, [id]: v } }));
+  const amt = (v: number) => <td className={`${cell} text-right tabular-nums`}>{money(v)}</td>;
+  const unit = (v: number) => <td className={`${cell} text-right text-muted tabular-nums`}>{money(v)}</td>;
+
   return (
     <div className="space-y-4">
-      <div className="card overflow-x-auto p-4">
-        <table className="w-full min-w-[860px] text-sm">
-          <thead><tr>{["No.", "Description", "Qty", "Unit", "Materials", "Labor", "Equipment", "Amount"].map((h, i) =>
-            <th key={h} className={`th ${[2, 4, 5, 6, 7].includes(i) ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
-          <tbody>
-            {rows.map((r) => "head" in r ? (
-              <tr key={r.cat} className="bg-soft font-bold"><td className="td" colSpan={7}>{r.head}</td><td className="td num">{money(summary.cats[r.cat].total)}</td></tr>
-            ) : (
-              <tr key={r.no}>
-                <td className="td">{r.no}</td><td className="td">{r.item.name}</td><td className="td num">{fx(r.l.q)}</td><td className="td">{r.item.unit}</td>
-                <td className="td num">{money(r.l.mat)}</td><td className="td num">{money(r.l.lab)}</td><td className="td num">{money(r.l.eq)}</td>
-                <td className="td num font-bold">{money(r.l.total)}</td>
-              </tr>
-            ))}
-          </tbody>
+      <div className="card overflow-x-auto">
+        <table className="w-full min-w-[1380px] border-collapse text-sm">
+          <thead>
+            <tr>
+              <th rowSpan={2} className={`${head} w-[64px] text-center`}>Item</th>
+              <th rowSpan={2} className={`${head} min-w-[260px] text-center`}>Description</th>
+              <th rowSpan={2} className={`${head} w-[64px] text-right`}>Qty</th>
+              <th rowSpan={2} className={`${head} w-[60px] text-center`}>Unit</th>
+              {["Material", "Labor", "Equipment", "Total"].map((g) => <th key={g} colSpan={2} className={`${head} text-center`}>{g}</th>)}
+              <th rowSpan={2} className={`${head} w-[190px] text-center`}>Remarks</th>
+            </tr>
+            <tr>
+              {["Material", "Labor", "Equipment", "Total"].flatMap((g) => [
+                <th key={`${g}-u`} className={`${head} w-[96px] text-right`}>Unit cost</th>,
+                <th key={`${g}-a`} className={`${head} w-[112px] text-right`}>Amount</th>,
+              ])}
+            </tr>
+          </thead>
+          {sections.map((sec) => {
+            const t = summary.cats[sec.cat];
+            return (
+              <tbody key={sec.cat}>
+                <tr><td colSpan={13} className="bg-navy px-2.5 py-2 text-[15px] font-bold text-white">{sec.letter}. {sec.name}</td></tr>
+                {sec.items.map(({ no, item, l }) => {
+                  const um = unitMat(item, book), ul = labRate(item, data), ue = eqRate(item, data);
+                  return (
+                    <tr key={no} className="hover:bg-soft/50">
+                      <td className={`${cell} text-center text-muted tabular-nums`}>{no}</td>
+                      <td className={cell}>
+                        <b className="font-semibold">{item.name}</b>
+                        {item.custom ? <span className="ml-2 text-xs text-muted">added</span> : item.alias && <span className="ml-2 text-xs text-muted">{item.alias}</span>}
+                      </td>
+                      <td className={`${cell} text-right tabular-nums`}>{fx(l.q)}</td>
+                      <td className={`${cell} text-center`}>{item.unit}</td>
+                      {unit(um)}{amt(l.mat)}
+                      {unit(ul)}{amt(l.lab)}
+                      {unit(ue)}{amt(l.eq)}
+                      {unit(um + ul + ue)}<td className={`${cell} text-right font-bold tabular-nums`}>{money(l.total)}</td>
+                      <td className={`${cell} p-1`}>
+                        <input className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-xs hover:border-line focus:border-accent focus:outline-none"
+                          aria-label={`Remarks for ${item.name}`} placeholder="Add a remark" value={data.remarks[item.id] ?? ""}
+                          onChange={(e) => setRemark(item.id, e.target.value)} />
+                      </td>
+                    </tr>
+                  );
+                })}
+                <tr className="bg-soft font-bold">
+                  <td className={cell} />
+                  <td className={cell} colSpan={3}>{sec.name} total</td>
+                  <td className={cell} />{amt(t.mat)}
+                  <td className={cell} />{amt(t.lab)}
+                  <td className={cell} />{amt(t.eq)}
+                  <td className={cell} /><td className={`${cell} text-right tabular-nums`}>{money(t.total)}</td>
+                  <td className={cell} />
+                </tr>
+              </tbody>
+            );
+          })}
+          <tfoot>
+            <tr className="font-extrabold">
+              <td className={`${cell} border-t-2 border-t-rule`} />
+              <td className={`${cell} border-t-2 border-t-rule`} colSpan={3}>Direct cost</td>
+              <td className={`${cell} border-t-2 border-t-rule`} /><td className={`${cell} border-t-2 border-t-rule text-right tabular-nums`}>{money(summary.mat)}</td>
+              <td className={`${cell} border-t-2 border-t-rule`} /><td className={`${cell} border-t-2 border-t-rule text-right tabular-nums`}>{money(summary.lab)}</td>
+              <td className={`${cell} border-t-2 border-t-rule`} /><td className={`${cell} border-t-2 border-t-rule text-right tabular-nums`}>{money(summary.eq)}</td>
+              <td className={`${cell} border-t-2 border-t-rule`} /><td className={`${cell} border-t-2 border-t-rule text-right text-accent tabular-nums`}>{money(summary.direct)}</td>
+              <td className={`${cell} border-t-2 border-t-rule`} />
+            </tr>
+          </tfoot>
         </table>
       </div>
       <div className="card p-4"><Totals summary={summary} data={data} />

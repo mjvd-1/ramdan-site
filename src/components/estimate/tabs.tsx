@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Pencil, Plus, Printer, RotateCcw, Trash2, X } from "lucide-react";
 import {
-  CATS, FIELDS, ITEMS, ITEM, itemsOf, laborPct, materialLaborPct, priceOf, qtyOf, bom, cheapestPick, boqRows, crewDaily, elecLoad, eqRate, labRate, line, num, roundUp, unitMat,
+  CATS, FIELDS, ITEMS, ITEM, CATNAME, itemsOf, laborPct, materialLaborPct, priceOf, qtyOf, bom, cheapestPick, boqRows, crewDaily, elecLoad, eqRate, labRate, line, num, roundUp, unitMat,
   type BoqRow, type CustomItem, type FieldKey, type Footing, type PriceBook, type ProjectData, type Summary, type WorkItem,
 } from "@/lib/boq";
 import { fx, longDate, money } from "@/lib/format";
@@ -552,26 +552,29 @@ export function RatesTab({ data, book, update, summary }: Props) {
   const setLabor = (patch: Partial<ProjectData["labor"]>) => update((d) => ({ ...d, labor: { ...d.labor, ...patch } }));
   const setSection = (cat: string, v: string) =>
     update((d) => ({ ...d, labor: { ...d.labor, bySection: { ...d.labor.bySection, [cat]: v === "" ? undefined : num(v) } } }));
-  const setMatPct = (code: string, v: string) =>
-    update((d) => ({ ...d, labor: { ...d.labor, byMaterial: { ...d.labor.byMaterial, [code]: v === "" ? undefined : num(v) } } }));
-  const clearMatPct = () => update((d) => ({ ...d, labor: { ...d.labor, byMaterial: {} } }));
+  const setItemPct = (id: string, code: string, v: string) =>
+    update((d) => {
+      const byItem = { ...(d.labor.byItem ?? {}) };
+      const row = { ...(byItem[id] ?? {}), [code]: v === "" ? undefined : num(v) };
+      byItem[id] = row;
+      return { ...d, labor: { ...d.labor, byItem } };
+    });
+  const clearItemPct = () => update((d) => ({ ...d, labor: { ...d.labor, byItem: {} } }));
   const pct = data.labor.mode === "percent";
 
-  // Every material this estimate uses, with its quantity, cost and the labor it carries.
-  const mats = (() => {
-    const out: Record<string, { code: string; qty: number; cost: number; lab: number }> = {};
-    for (const it of itemsOf(data)) {
+  // Every work item that has materials, with each material's quantity, cost and labor in that work.
+  const works = itemsOf(data)
+    .map((it) => {
       const q = qtyOf(it, data);
-      if (!q) continue;
-      for (const [code, f] of Object.entries(it.m)) {
-        const m = (out[code] ??= { code, qty: 0, cost: 0, lab: 0 });
-        const cost = q * f * priceOf(code, book);
-        m.qty += q * f; m.cost += cost; m.lab += (cost * materialLaborPct(code, data, it.cat)) / 100;
-      }
-    }
-    return Object.values(out).sort((a, b) => b.cost - a.cost);
-  })();
-  const anyOwn = Object.values(data.labor.byMaterial ?? {}).some((v) => v !== undefined);
+      const mats = Object.entries(it.m).map(([code, f]) => {
+        const cost = q * f * priceOf(code, book), p = materialLaborPct(code, data, it);
+        return { code, qty: q * f, cost, p, lab: (cost * p) / 100 };
+      });
+      return { it, q, mats, cost: mats.reduce((t, m) => t + m.cost, 0), lab: mats.reduce((t, m) => t + m.lab, 0) };
+    })
+    .filter((w) => w.q > 0 && w.cost > 0)
+    .sort((a, b) => CATS.findIndex(([c]) => c === a.it.cat) - CATS.findIndex(([c]) => c === b.it.cat));
+  const anyOwn = Object.values(data.labor.byItem ?? {}).some((r) => Object.values(r).some((v) => v !== undefined));
 
   return (
     <div className="space-y-4">
@@ -595,41 +598,60 @@ export function RatesTab({ data, book, update, summary }: Props) {
                 <NumIn id="labor-pct" align="left" className="mt-1 w-32" value={data.labor.pct} onChange={(v) => setLabor({ pct: num(v) })} />
               </label>
               <p className="max-w-[60ch] pb-2 text-sm text-muted">
-                Type a % for any material below. Materials left blank use their section&apos;s %, or this default.
+                Used for any material left blank below, unless its section has its own %.
               </p>
             </div>
 
             <div className="mb-1 flex items-baseline justify-between gap-3">
-              <h3 className="text-base font-bold">Labor % per material</h3>
-              {anyOwn && <button type="button" className="btn btn-quiet px-2 py-1 text-xs" onClick={clearMatPct}><RotateCcw size={13} /> Clear all</button>}
+              <h3 className="text-base font-bold">Labor % per work and material</h3>
+              {anyOwn && <button type="button" className="btn btn-quiet px-2 py-1 text-xs" onClick={clearItemPct}><RotateCcw size={13} /> Clear all</button>}
             </div>
-            {mats.length === 0 ? (
+            <p className="mb-2 text-sm text-muted">
+              Each work (footing, slab, CHB wall…) has its own materials. Type a % on a material, or on the work&apos;s <b>All materials</b> box to set every material in it at once.
+            </p>
+            {works.length === 0 ? (
               <p className="mb-5 rounded-md border border-dashed border-line p-3 text-sm text-muted">No materials yet. Enter quantities on the Estimate tab first.</p>
             ) : (
               <div className="mb-6 overflow-x-auto">
-                <table className="w-full min-w-[640px] text-sm">
-                  <thead><tr><th className="th">Material</th><th className="th w-[130px] text-right">Quantity</th><th className="th w-[140px] text-right">Material cost</th>
+                <table className="w-full min-w-[680px] text-sm">
+                  <thead><tr><th className="th">Work / material</th><th className="th w-[130px] text-right">Quantity</th><th className="th w-[140px] text-right">Material cost</th>
                     <th className="th w-[130px] text-right">Labor %</th><th className="th w-[140px] text-right">Labor</th></tr></thead>
-                  <tbody>
-                    {mats.map((m) => {
-                      const mat = book[m.code], own = data.labor.byMaterial?.[m.code];
-                      return (
-                        <tr key={m.code} className={own !== undefined ? "bg-changed" : ""}>
-                          <td className="td">{mat?.name ?? m.code}</td>
-                          <td className="td num">{fx(m.qty)} <span className="text-muted">{mat?.unit ?? ""}</span></td>
-                          <td className="td num text-muted">{money(m.cost)}</td>
-                          <td className="td"><NumIn id={`labor-mat-${m.code}`} label={`Labor % for ${mat?.name ?? m.code}`} className="ml-auto w-[100px]"
-                            placeholder={`${fx(m.cost ? (m.lab / m.cost) * 100 : num(data.labor.pct), 1)}`} value={own ?? ""} onChange={(v) => setMatPct(m.code, v)} /></td>
-                          <td className="td num font-semibold">{money(m.lab)}</td>
+                  {works.map(({ it, q, mats, cost, lab }) => {
+                    const own = data.labor.byItem?.[it.id] ?? {}, all = own["*"];
+                    return (
+                      <tbody key={it.id} className="border-t-2 border-line">
+                        <tr className="bg-soft/70">
+                          <td className="td font-bold">{it.name}<span className="ml-2 text-xs font-normal text-muted">{CATNAME[it.cat]}</span></td>
+                          <td className="td num font-semibold">{fx(q)} <span className="font-normal text-muted">{it.unit}</span></td>
+                          <td className="td num font-semibold">{money(cost)}</td>
+                          <td className="td">
+                            <span className="mb-0.5 block text-right text-[11px] text-muted">All materials</span>
+                            <NumIn id={`labor-${it.id}-all`} label={`Labor % for all materials in ${it.name}`} className={`ml-auto w-[100px] ${all !== undefined ? "bg-changed" : ""}`}
+                              placeholder={String(laborPct(data, it.cat))} value={all ?? ""} onChange={(v) => setItemPct(it.id, "*", v)} />
+                          </td>
+                          <td className="td num font-bold">{money(lab)}</td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
+                        {mats.map((m) => {
+                          const mat = book[m.code], mine = own[m.code];
+                          return (
+                            <tr key={m.code} className={mine !== undefined ? "bg-changed" : ""}>
+                              <td className="td pl-6">{mat?.name ?? m.code}</td>
+                              <td className="td num">{fx(m.qty)} <span className="text-muted">{mat?.unit ?? ""}</span></td>
+                              <td className="td num text-muted">{money(m.cost)}</td>
+                              <td className="td"><NumIn id={`labor-${it.id}-${m.code}`} label={`Labor % for ${mat?.name ?? m.code} in ${it.name}`} className="ml-auto w-[100px]"
+                                placeholder={fx(m.p, 2)} value={mine ?? ""} onChange={(v) => setItemPct(it.id, m.code, v)} /></td>
+                              <td className="td num">{money(m.lab)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    );
+                  })}
                   <tfoot><tr className="font-extrabold"><td className="border-t-2 border-rule px-2 py-2" colSpan={2}>Total</td>
-                    <td className="num border-t-2 border-rule px-2 py-2">{money(mats.reduce((t, m) => t + m.cost, 0))}</td><td className="border-t-2 border-rule" />
-                    <td className="num border-t-2 border-rule px-2 py-2">{money(mats.reduce((t, m) => t + m.lab, 0))}</td></tr></tfoot>
+                    <td className="num border-t-2 border-rule px-2 py-2">{money(works.reduce((t, w) => t + w.cost, 0))}</td><td className="border-t-2 border-rule" />
+                    <td className="num border-t-2 border-rule px-2 py-2">{money(works.reduce((t, w) => t + w.lab, 0))}</td></tr></tfoot>
                 </table>
-                <p className="mt-1 text-xs text-muted">Grey numbers in the Labor % box are what the material uses now (from its section or the default). Type to change it.</p>
+                <p className="mt-1 text-xs text-muted">Grey numbers are the % used now (from the work&apos;s All materials box, its section, or the default). Type to change.</p>
               </div>
             )}
 
